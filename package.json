@@ -1,6 +1,6 @@
 {
   "name": "@rmiasin/auth-sdk",
-  "version": "2.0.0",
+  "version": "5.0.1",
   "description": "Official TypeScript & Universal SDK for 'Logging In with RMASIN' sovereign identity authentication, OAuth consent token exchange, Crockford Base32 RSID verification, enclave telemetry, and application database persistence.",
   "homepage": "https://rmiasin.raltecalv.com",
   "author": {

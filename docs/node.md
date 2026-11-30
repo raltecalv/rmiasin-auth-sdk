@@ -1,6 +1,6 @@
 # Node.js server integration
 
-Use `@rmiasin/auth-sdk/node` on a trusted server to verify consent tokens and protect endpoints.
+Use `@rmiasin/auth-sdk/node` (v5.0.1) on a trusted server to verify consent tokens, exchange redirect codes, and protect endpoints.
 
 ## Configure the server client
 
@@ -11,10 +11,11 @@ export const rmasin = new RmasinServer({
   appId: process.env.RMASIN_APP_ID!,
   apiKey: process.env.RMASIN_API_KEY!,
   autoTelemetry: true,
+  tokenCacheTtlMs: 10_000, // Optional bounded verification cache (set 0 to disable)
 });
 ```
 
-`appId` and `apiKey` are required. If `brand` is omitted, the SDK detects it from the API-key prefix, then uses the corresponding brand gateway. The API key must be stored in a server-side secret manager or environment configuration.
+`appId` (branded ID or row UUID) and `apiKey` are required. The constructor validates key format and fails immediately if `appId` and `apiKey` indicate conflicting brands. The API key must remain strictly server-side.
 
 ## Verify a consent token
 
@@ -63,7 +64,7 @@ app.post('/api/auth/rmasin', async (req, res) => {
 });
 ```
 
-Validate request bodies, apply your application's CSRF/rate-limit protections as appropriate, and never trust identity claims supplied directly by the browser.
+`verifyConsentToken()` enforces a 10-second gateway timeout, checks expiration timestamps, and fails closed on gateway error responses. Validate request bodies, apply your application's CSRF/rate-limit protections as appropriate, and never trust identity claims supplied directly by the browser.
 
 ## Protect a route with scopes
 
@@ -80,7 +81,7 @@ app.get(
 );
 ```
 
-The middleware expects a bearer token in the `Authorization` header. It verifies the token, checks all requested scopes, and makes verified claims available on `req.rmasinUser`.
+The middleware expects a bearer token in the `Authorization` header, catches and forwards unexpected errors via `next(err)`, checks all requested scopes, and populates `req.rmasinUser` (`RmasinMiddlewareUser`).
 
 ## Connection verification
 
@@ -91,13 +92,15 @@ console.log(status.status);
 console.log(status.database_connected);
 console.log(status.key_valid);
 console.log(status.brand);
-console.log(status.latency_ms);
+console.log(status.error_code); // e.g. APPLICATION_PENDING_APPROVAL | INVALID_API_KEY
 ```
 
-`verifyConnection()` is a gateway diagnostic, not an end-user authentication step.
+`verifyConnection()` fails closed when credentials are invalid or unreachable and serves as a startup/gateway diagnostic.
 
 ## Other server methods
 
+- `exchangeAuthorizationCode(code, codeVerifier?, redirectUri?, state?)` — exchange a redirect authorization code (and verify PKCE challenge when registered) via the gateway.
+- `clearTokenCache()` — clear the in-memory verified-token cache immediately.
 - `verifyRsid(rsid)` — check RSID format and registry presence.
 - `recordTelemetryEvent(payload)` — send an app telemetry event.
 - `getAppMetrics()` — read available app metrics.

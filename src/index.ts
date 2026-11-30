@@ -15,9 +15,24 @@
  * (e.g. PostgreSQL, Supabase, MySQL, MongoDB, SQLite).
  */
 
-export const SDK_VERSION = '2.0.0';
-export const PROTOCOL_VERSION = '2.0.0';
+export const SDK_VERSION = '5.0.1';
+export const PROTOCOL_VERSION = '5.0.1';
 export const OFFICIAL_PORTAL_URL = 'https://rmiasin.raltecalv.com';
+export const SESSION_CHANGED_EVENT = 'rmiasin:session-changed';
+export const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isUuidString(value: string): boolean {
+  return typeof value === 'string' && UUID_REGEX.test(value.trim());
+}
+
+export function buildRegisteredAppsPublicRestFilter(appId: string): string {
+  const clean = appId.trim();
+  const encoded = encodeURIComponent(clean);
+  if (isUuidString(clean)) {
+    return `or=(id.eq.${encoded},app_id.eq.${encoded},client_id.eq.${encoded})`;
+  }
+  return `or=(app_id.eq.${encoded},client_id.eq.${encoded})`;
+}
 
 export type SovereignBrand = 'RALTECALV' | 'RMIASIN' | 'CELESTIAL';
 
@@ -54,7 +69,8 @@ export const SOVEREIGN_GATEWAYS: Record<SovereignBrand, BrandGatewayConfig> = {
     keyPrefix: 'raltecalv_live_',
     testKeyPrefix: 'raltecalv_test_',
     appIdPrefix: 'RALTECALV_APP_',
-    description: 'Primary institutional foundation gateway for sovereign institutional, enterprise, and asset applications.',
+    description:
+      'Primary institutional foundation gateway for sovereign institutional, enterprise, and asset applications.',
   },
   RMIASIN: {
     brand: 'RMIASIN',
@@ -64,7 +80,8 @@ export const SOVEREIGN_GATEWAYS: Record<SovereignBrand, BrandGatewayConfig> = {
     keyPrefix: 'rmiasin_live_',
     testKeyPrefix: 'rmiasin_test_',
     appIdPrefix: 'RMIASIN_APP_',
-    description: 'Sovereign civil identity registry gateway for individual citizens, identity verification, and public verifiers.',
+    description:
+      'Sovereign civil identity registry gateway for individual citizens, identity verification, and public verifiers.',
   },
   CELESTIAL: {
     brand: 'CELESTIAL',
@@ -79,25 +96,47 @@ export const SOVEREIGN_GATEWAYS: Record<SovereignBrand, BrandGatewayConfig> = {
 };
 
 /**
+ * Returns the Sovereign Brand matching a recognized API key prefix, or null if unrecognized.
+ */
+export function detectKeyBrandOrNull(apiKey: string): SovereignBrand | null {
+  if (!apiKey || typeof apiKey !== 'string') return null;
+  const clean = apiKey.trim().toLowerCase();
+  if (clean.startsWith('raltecalv_')) return 'RALTECALV';
+  if (clean.startsWith('rmiasin_')) return 'RMIASIN';
+  if (clean.startsWith('celestial_')) return 'CELESTIAL';
+  return null;
+}
+
+/**
  * Automatically detects the Sovereign Brand from an API Secret Key's prefix.
  */
 export function detectKeyBrand(apiKey: string): SovereignBrand {
-  if (!apiKey) return 'RALTECALV';
-  const clean = apiKey.trim().toLowerCase();
-  if (clean.startsWith('rmiasin_')) return 'RMIASIN';
-  if (clean.startsWith('celestial_')) return 'CELESTIAL';
-  return 'RALTECALV';
+  return detectKeyBrandOrNull(apiKey) ?? 'RALTECALV';
+}
+
+/**
+ * Returns the Sovereign Brand matching a recognized App ID prefix, or null if unrecognized.
+ */
+export function detectAppIdBrandOrNull(appId: string): SovereignBrand | null {
+  if (!appId || typeof appId !== 'string') return null;
+  const clean = appId.trim().toUpperCase();
+  if (clean.startsWith('RMIASIN_APP_') || clean.startsWith('RMIASIN-APP-') || clean.startsWith('RMIASIN')) {
+    return 'RMIASIN';
+  }
+  if (clean.startsWith('CELESTIAL_APP_') || clean.startsWith('CELESTIAL-APP-') || clean.startsWith('CELESTIAL')) {
+    return 'CELESTIAL';
+  }
+  if (clean.startsWith('RALTECALV_APP_') || clean.startsWith('RALTECALV-APP-') || clean.startsWith('RALTECALV')) {
+    return 'RALTECALV';
+  }
+  return null;
 }
 
 /**
  * Automatically detects the Sovereign Brand from an App ID prefix.
  */
 export function detectAppIdBrand(appId: string): SovereignBrand {
-  if (!appId) return 'RALTECALV';
-  const clean = appId.trim().toUpperCase();
-  if (clean.startsWith('RMIASIN')) return 'RMIASIN';
-  if (clean.startsWith('CELESTIAL')) return 'CELESTIAL';
-  return 'RALTECALV';
+  return detectAppIdBrandOrNull(appId) ?? 'RALTECALV';
 }
 
 /**
@@ -200,6 +239,7 @@ export interface ConnectionVerificationResult {
   latency_ms: number;
   gateway_url: string;
   error?: string;
+  error_code?: string;
 }
 
 export type StandardConsentScope =
@@ -215,7 +255,7 @@ export type StandardConsentScope =
 export type ConsentScope = StandardConsentScope | string;
 
 export interface RmasinConfig {
-  /** Registered App ID (UUID or branded string e.g. RALTECALV-APP-IDEAROT-5e8d) */
+  /** Registered App ID (UUID or branded string e.g. RALTECALV_APP_IDEAROT_5E8D) */
   appId: string;
   /** Sovereign Brand ecosystem ('RALTECALV' | 'RMIASIN' | 'CELESTIAL') */
   brand?: SovereignBrand;
@@ -227,7 +267,7 @@ export interface RmasinConfig {
   redirectUri?: string;
   /** Default requested scopes */
   scopes?: ConsentScope[];
-  /** Storage key prefix for sessions */
+  /** Storage key prefix for sessions (defaults cleanly per appId) */
   storagePrefix?: string;
 }
 
@@ -261,10 +301,10 @@ export interface RmasinIdentityClaims {
 }
 
 export interface RmasinAuthResponse {
-  /** Sovereign Bearer authentication token */
+  /** Primary consent token identifier (alias matching backend verifyConsentToken) */
+  consent_token_id: string;
+  /** Sovereign Bearer / consent authentication token */
   token: string;
-  /** Unique reference ID of the active consent grant */
-  consent_token_id?: string;
   /** Cryptographic sovereign identity claims */
   identity: RmasinIdentityClaims;
   /** List of scopes granted by the user */
@@ -351,30 +391,6 @@ export interface AppTelemetryMetrics {
   events?: Array<Record<string, unknown>>;
 }
 
-/**
- * Helper to prepare credentials fetched from RMASIN for persistence in your application's database.
- * The sovereign RMIASIN registry does not host your app's user records; you must save this payload
- * to your application's user table (e.g. db.users.upsert(...)).
- */
-export function prepareForAppDatabase(auth: RmasinAuthResponse): RmasinAppStoredUser {
-  return {
-    rmiasin_identity_id: auth.identity.identity_id,
-    rsid_display: auth.identity.rsid_display,
-    rsid_canonical: auth.identity.rsid_canonical,
-    trust_tier: auth.identity.trust_tier,
-    identity_class: auth.identity.identity_class,
-    session_token: auth.token,
-    consent_token_id: auth.consent_token_id,
-    brand: auth.brand || auth.identity.brand || 'RALTECALV',
-    app_id: auth.app_id || auth.identity.app_id,
-    granted_scopes: auth.scopes,
-    contact_email: auth.identity.contact_email ?? null,
-    nation_of_operation: auth.identity.nation_of_operation,
-    authenticated_at: new Date(auth.identity.issued_at || Date.now()).toISOString(),
-    expires_at: new Date(auth.identity.expires_at || Date.now() + (auth.expires_in || 2592000) * 1000).toISOString(),
-  };
-}
-
 export interface LoginOptions {
   scopes?: ConsentScope[];
   redirectUri?: string;
@@ -384,10 +400,330 @@ export interface LoginOptions {
   popup?: boolean;
   popupWidth?: number;
   popupHeight?: number;
+  /** Timeout in milliseconds before rejecting unanswered popup login (default: 300000 ms) */
+  timeoutMs?: number;
 }
 
 export const DEFAULT_PORTAL_URL = 'https://rmiasin.raltecalv.com';
 export const DEFAULT_API_URL = 'https://axabpwxfvqsjpyvevaeg.supabase.co/functions/v1/extension-api';
+const DEFAULT_FETCH_TIMEOUT_MS = 10_000;
+
+// ── Shared Cryptographic & Timestamp Helpers ─────────────────────────────────
+
+const SHA256_K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]);
+
+/**
+ * Pure TypeScript synchronous RFC 6234 SHA-256 digest helper so synchronous S256
+ * PKCE challenges never stall window.open() user-gesture call stacks.
+ */
+export function sha256BytesSync(data: Uint8Array): Uint8Array {
+  const bitLen = data.length * 8;
+  const paddedLen = Math.ceil((data.length + 9) / 64) * 64;
+  const padded = new Uint8Array(paddedLen);
+  padded.set(data);
+  padded[data.length] = 0x80;
+
+  const view = new DataView(padded.buffer);
+  const highBits = Math.floor(bitLen / 0x100000000);
+  const lowBits = bitLen >>> 0;
+  view.setUint32(paddedLen - 8, highBits, false);
+  view.setUint32(paddedLen - 4, lowBits, false);
+
+  let h0 = 0x6a09e667;
+  let h1 = 0xbb67ae85;
+  let h2 = 0x3c6ef372;
+  let h3 = 0xa54ff53a;
+  let h4 = 0x510e527f;
+  let h5 = 0x9b05688c;
+  let h6 = 0x1f83d9ab;
+  let h7 = 0x5be0cd19;
+
+  const w = new Uint32Array(64);
+  for (let offset = 0; offset < paddedLen; offset += 64) {
+    for (let i = 0; i < 16; i++) {
+      w[i] = view.getUint32(offset + i * 4, false);
+    }
+    for (let i = 16; i < 64; i++) {
+      const s0 =
+        ((w[i - 15] >>> 7) | (w[i - 15] << 25)) ^
+        ((w[i - 15] >>> 18) | (w[i - 15] << 14)) ^
+        (w[i - 15] >>> 3);
+      const s1 =
+        ((w[i - 2] >>> 17) | (w[i - 2] << 15)) ^
+        ((w[i - 2] >>> 19) | (w[i - 2] << 13)) ^
+        (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+
+    let a = h0;
+    let b = h1;
+    let c = h2;
+    let d = h3;
+    let e = h4;
+    let f = h5;
+    let g = h6;
+    let h = h7;
+
+    for (let i = 0; i < 64; i++) {
+      const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+      const ch = (e & f) ^ (~e & g);
+      const temp1 = (h + S1 + ch + SHA256_K[i] + w[i]) >>> 0;
+      const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const temp2 = (S0 + maj) >>> 0;
+
+      h = g;
+      g = f;
+      f = e;
+      e = (d + temp1) >>> 0;
+      d = c;
+      c = b;
+      b = a;
+      a = (temp1 + temp2) >>> 0;
+    }
+
+    h0 = (h0 + a) >>> 0;
+    h1 = (h1 + b) >>> 0;
+    h2 = (h2 + c) >>> 0;
+    h3 = (h3 + d) >>> 0;
+    h4 = (h4 + e) >>> 0;
+    h5 = (h5 + f) >>> 0;
+    h6 = (h6 + g) >>> 0;
+    h7 = (h7 + h) >>> 0;
+  }
+
+  const out = new Uint8Array(32);
+  const outView = new DataView(out.buffer);
+  outView.setUint32(0, h0, false);
+  outView.setUint32(4, h1, false);
+  outView.setUint32(8, h2, false);
+  outView.setUint32(12, h3, false);
+  outView.setUint32(16, h4, false);
+  outView.setUint32(20, h5, false);
+  outView.setUint32(24, h6, false);
+  outView.setUint32(28, h7, false);
+  return out;
+}
+
+export function sha256HexSync(input: string): string {
+  const bytes = new TextEncoder().encode(input);
+  const digest = sha256BytesSync(bytes);
+  return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export function toBase64Url(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  if (typeof btoa === 'function') {
+    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  const Buf = (globalThis as { Buffer?: { from: (arr: Uint8Array) => { toString: (enc: string) => string } } }).Buffer;
+  if (Buf) {
+    return Buf.from(bytes).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  throw new Error('[RMASIN SDK] No Base64 encoder available in this runtime.');
+}
+
+function getRandomBytes(length: number): Uint8Array {
+  const array = new Uint8Array(length);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(array);
+    return array;
+  }
+  throw new Error('[RMASIN SDK] Cryptographically secure random generator (crypto.getRandomValues) is unavailable.');
+}
+
+/**
+ * Shared fetch wrapper enforcing a 10-second timeout so stalled gateways cannot hang routes.
+ */
+export async function fetchWithTimeout(
+  url: string,
+  init: RequestInit = {},
+  timeoutMs = DEFAULT_FETCH_TIMEOUT_MS
+): Promise<Response> {
+  if (init.signal) {
+    return fetch(url, init);
+  }
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+    return fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+  }
+  if (typeof AbortController !== 'undefined') {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await fetch(url, { ...init, signal: controller.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return fetch(url, init);
+}
+
+/**
+ * Normalizes any numeric timestamp (Unix seconds or milliseconds, including 0) or ISO-8601 date string
+ * into epoch milliseconds. Returns null if unparseable or unset.
+ */
+export function normalizeEpochMs(raw: unknown): number | null {
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw >= 0) {
+    return raw < 1e12 ? raw * 1000 : raw;
+  }
+  if (typeof raw === 'string' && raw.trim()) {
+    const asNum = Number(raw);
+    if (Number.isFinite(asNum) && asNum >= 0) {
+      return asNum < 1e12 ? asNum * 1000 : asNum;
+    }
+    const parsed = Date.parse(raw);
+    if (!Number.isNaN(parsed) && parsed >= 0) {
+      return parsed;
+    }
+  }
+  return null;
+}
+
+/**
+ * Resolves the authoritative expiration timestamp (epoch ms) for an RmasinAuthResponse,
+ * handling ms, Unix seconds, zero timestamps, ISO-8601 strings, and `expires_in` + `issued_at` fallbacks.
+ */
+export function resolveSessionExpiresAtMs(session: Partial<RmasinAuthResponse> | null | undefined): number | null {
+  if (!session || typeof session !== 'object') return null;
+
+  const directExpires = normalizeEpochMs(session.identity?.expires_at);
+  if (directExpires !== null) {
+    return directExpires;
+  }
+
+  if (typeof session.expires_in === 'number' && Number.isFinite(session.expires_in)) {
+    const issuedAt = normalizeEpochMs(session.identity?.issued_at) ?? Date.now();
+    return issuedAt + session.expires_in * 1000;
+  }
+
+  return null;
+}
+
+/**
+ * Helper to prepare credentials fetched from RMASIN for persistence in your application's database.
+ * The sovereign RMIASIN registry does not host your app's user records; you must save this payload
+ * to your application's user table (e.g. db.users.upsert(...)).
+ */
+export function prepareForAppDatabase(auth: RmasinAuthResponse): RmasinAppStoredUser {
+  const issuedMs = normalizeEpochMs(auth.identity?.issued_at) ?? Date.now();
+  const fallbackExpiresIn =
+    typeof auth.expires_in === 'number' && Number.isFinite(auth.expires_in)
+      ? auth.expires_in
+      : 2_592_000;
+  const expiresMs = resolveSessionExpiresAtMs(auth) ?? issuedMs + fallbackExpiresIn * 1000;
+  const primaryTokenId = auth.consent_token_id || auth.token;
+  return {
+    rmiasin_identity_id: auth.identity.identity_id,
+    rsid_display: auth.identity.rsid_display,
+    rsid_canonical: auth.identity.rsid_canonical,
+    trust_tier: auth.identity.trust_tier,
+    identity_class: auth.identity.identity_class,
+    session_token: auth.token || primaryTokenId,
+    consent_token_id: primaryTokenId,
+    brand: auth.brand || auth.identity.brand || 'RALTECALV',
+    app_id: auth.app_id || auth.identity.app_id,
+    granted_scopes: auth.scopes,
+    contact_email: auth.identity.contact_email ?? null,
+    nation_of_operation: auth.identity.nation_of_operation,
+    authenticated_at: new Date(issuedMs).toISOString(),
+    expires_at: new Date(expiresMs).toISOString(),
+  };
+}
+
+// ── Safe Storage Fallback Layer (for strict iframes / private browsing) ──────
+
+const memoryLocalStorage = new Map<string, string>();
+const memorySessionStorage = new Map<string, string>();
+
+function safeLocalGet(key: string): string | null {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      return localStorage.getItem(key);
+    }
+  } catch {
+    /* ignore SecurityError in restricted contexts */
+  }
+  return memoryLocalStorage.get(key) ?? null;
+}
+
+function safeLocalSet(key: string, value: string): void {
+  memoryLocalStorage.set(key, value);
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(key, value);
+    }
+  } catch {
+    /* ignore SecurityError */
+  }
+}
+
+function safeLocalRemove(key: string): void {
+  memoryLocalStorage.delete(key);
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(key);
+    }
+  } catch {
+    /* ignore SecurityError */
+  }
+}
+
+function safeSessionGet(key: string): string | null {
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      const val = sessionStorage.getItem(key);
+      if (val !== null) return val;
+    }
+  } catch {
+    /* ignore SecurityError */
+  }
+  return memorySessionStorage.get(key) ?? null;
+}
+
+function safeSessionSet(key: string, value: string): void {
+  memorySessionStorage.set(key, value);
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.setItem(key, value);
+    }
+  } catch {
+    /* ignore SecurityError */
+  }
+}
+
+function safeSessionRemove(key: string): void {
+  memorySessionStorage.delete(key);
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.removeItem(key);
+    }
+  } catch {
+    /* ignore SecurityError */
+  }
+}
+
+const redirectCallbackCache = new Map<string, Promise<RmasinAuthResponse | null>>();
+
+function clearRedirectCallbackCacheForPrefix(storagePrefix: string): void {
+  const prefix = `${storagePrefix}::`;
+  for (const key of Array.from(redirectCallbackCache.keys())) {
+    if (key.startsWith(prefix)) {
+      redirectCallbackCache.delete(key);
+    }
+  }
+}
 
 export class RmasinClient {
   private config: Required<RmasinConfig>;
@@ -410,51 +746,62 @@ export class RmasinClient {
       apiUrl: (config.apiUrl || gateway.apiUrl).replace(/\/+$/, ''),
       redirectUri: config.redirectUri || (typeof window !== 'undefined' ? window.location.origin : ''),
       scopes: config.scopes || ['identity.rsid_only', 'trust_tier.read'],
-      storagePrefix: config.storagePrefix || 'rmiasin_auth',
+      storagePrefix: config.storagePrefix || `rmiasin_auth_${config.appId}`,
     };
   }
 
-  /**
-   * Returns the dedicated gateway configuration for the current brand
-   */
   public getBrandGateway(): BrandGatewayConfig {
     return SOVEREIGN_GATEWAYS[this.config.brand] || SOVEREIGN_GATEWAYS.RALTECALV;
   }
 
-  /**
-   * Returns current configured Brand
-   */
   public getBrand(): SovereignBrand {
     return this.config.brand;
   }
 
-  /**
-   * Returns current configured App ID
-   */
   public getAppId(): string {
     return this.config.appId;
   }
 
-  /**
-   * Generates a cryptographic state and PKCE verifier for secure OAuth flow
-   */
-  public generatePkcePair(): { verifier: string; challenge: string } {
-    const array = new Uint8Array(32);
-    if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
-      crypto.getRandomValues(array);
-    } else {
-      for (let i = 0; i < 32; i++) array[i] = Math.floor(Math.random() * 256);
-    }
-    const verifier = Array.from(array, (b) => b.toString(16).padStart(2, '0')).join('');
-    return { verifier, challenge: verifier };
+  public getStoragePrefix(): string {
+    return this.config.storagePrefix;
   }
 
   /**
-   * Constructs the Sovereign Authentication URL for RMASIN
+   * Generates a cryptographic PKCE verifier and RFC 7636 S256 challenge synchronously.
    */
-  public getAuthUrl(options?: LoginOptions): { url: string; state: string; verifier: string } {
+  public generatePkcePair(): { verifier: string; challenge: string } {
+    const verifier = toBase64Url(getRandomBytes(32));
+    const challengeBytes = sha256BytesSync(new TextEncoder().encode(verifier));
+    const challenge = toBase64Url(challengeBytes);
+    return { verifier, challenge };
+  }
+
+  /**
+   * Asynchronous PKCE pair generator using Web Crypto crypto.subtle.digest('SHA-256').
+   */
+  public async generatePkcePairAsync(): Promise<{ verifier: string; challenge: string }> {
+    const verifier = toBase64Url(getRandomBytes(32));
+    if (typeof crypto !== 'undefined' && crypto.subtle && typeof crypto.subtle.digest === 'function') {
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+      return { verifier, challenge: toBase64Url(new Uint8Array(digest)) };
+    }
+    const challengeBytes = sha256BytesSync(new TextEncoder().encode(verifier));
+    return { verifier, challenge: toBase64Url(challengeBytes) };
+  }
+
+  /**
+   * Generates cryptographically random OAuth state using Web Crypto.
+   */
+  public generateState(): string {
+    return toBase64Url(getRandomBytes(24));
+  }
+
+  /**
+   * Constructs the Sovereign Authentication URL for RMASIN with S256 PKCE challenge.
+   */
+  public getAuthUrl(options?: LoginOptions): { url: string; state: string; verifier: string; challenge: string } {
     const { verifier, challenge } = this.generatePkcePair();
-    const state = options?.state || Math.random().toString(36).substring(2, 15);
+    const state = options?.state || this.generateState();
     const scopes = (options?.scopes || this.config.scopes).join(' ');
     const redirectUri = options?.redirectUri || this.config.redirectUri;
     const brand = options?.brand || this.config.brand;
@@ -470,14 +817,84 @@ export class RmasinClient {
       code_challenge: challenge,
       code_challenge_method: 'S256',
       source: 'rmiasin_sdk',
+      sdk_version: SDK_VERSION,
     });
 
+    if (options?.prompt) {
+      params.set('prompt', options.prompt);
+    }
+
     const url = `${this.config.portalUrl}/consent?${params.toString()}`;
-    return { url, state, verifier };
+    return { url, state, verifier, challenge };
   }
 
   /**
-   * Initiate "Log In with RMASIN" via a secure browser popup window
+   * Async variant using Web Crypto subtle.digest for PKCE challenge derivation.
+   */
+  public async getAuthUrlAsync(
+    options?: LoginOptions
+  ): Promise<{ url: string; state: string; verifier: string; challenge: string }> {
+    const { verifier, challenge } = await this.generatePkcePairAsync();
+    const state = options?.state || this.generateState();
+    const scopes = (options?.scopes || this.config.scopes).join(' ');
+    const redirectUri = options?.redirectUri || this.config.redirectUri;
+    const brand = options?.brand || this.config.brand;
+
+    const params = new URLSearchParams({
+      client_id: this.config.appId,
+      app_id: this.config.appId,
+      brand,
+      response_type: 'code',
+      scope: scopes,
+      redirect_uri: redirectUri,
+      state,
+      code_challenge: challenge,
+      code_challenge_method: 'S256',
+      source: 'rmiasin_sdk',
+      sdk_version: SDK_VERSION,
+    });
+
+    if (options?.prompt) {
+      params.set('prompt', options.prompt);
+    }
+
+    const url = `${this.config.portalUrl}/consent?${params.toString()}`;
+    return { url, state, verifier, challenge };
+  }
+
+  /**
+   * Registers the S256 PKCE challenge with the enclave gateway so server-side code exchange can verify it.
+   */
+  public async registerPkceChallenge(state: string, challenge: string, redirectUri?: string): Promise<boolean> {
+    if (!state || !challenge) return false;
+    try {
+      const response = await fetchWithTimeout(this.config.apiUrl, {
+        method: 'POST',
+        keepalive: true,
+        headers: {
+          'Content-Type': 'application/json',
+          'x-rmiasin-app-id': this.config.appId,
+          'x-rmiasin-sdk-version': SDK_VERSION,
+        },
+        body: JSON.stringify({
+          action: 'register_pkce',
+          app_id: this.config.appId,
+          state,
+          code_challenge: challenge,
+          redirect_uri: redirectUri || this.config.redirectUri,
+          sdk_version: SDK_VERSION,
+        }),
+      });
+      return response.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Initiate "Log In with RMASIN" via a secure browser popup window.
+   * Enforces strict portal origin checks, mandatory OAuth state equality,
+   * complete listener cleanup, and configurable timeout protection.
    */
   public async loginWithPopup(options?: LoginOptions): Promise<RmasinAuthResponse> {
     if (typeof window === 'undefined') {
@@ -486,11 +903,14 @@ export class RmasinClient {
 
     const startTime = Date.now();
     const { url, state } = this.getAuthUrl({ ...options, popup: true });
+    const expectedPortalOrigin = new URL(this.config.portalUrl).origin;
     const width = options?.popupWidth || 540;
     const height = options?.popupHeight || 680;
     const left = window.screenX + (window.outerWidth - width) / 2;
     const top = window.screenY + (window.outerHeight - height) / 2;
+    const timeoutMs = typeof options?.timeoutMs === 'number' && options.timeoutMs > 0 ? options.timeoutMs : 300_000;
 
+    // Must remain synchronous inside click gesture so browsers do not block window.open()
     const popupWindow = window.open(
       url,
       'rmiasin_login_window',
@@ -502,77 +922,104 @@ export class RmasinClient {
     }
 
     return new Promise<RmasinAuthResponse>((resolve, reject) => {
-      let resolved = false;
+      let settled = false;
+
+      const cleanup = () => {
+        window.removeEventListener('message', handleMessage);
+        clearInterval(pollTimer);
+        clearTimeout(timeoutTimer);
+      };
+
+      const closePopupSafely = () => {
+        try {
+          if (!popupWindow.closed) popupWindow.close();
+        } catch {
+          /* ignore cross-window close restrictions */
+        }
+      };
 
       const handleMessage = async (event: MessageEvent) => {
-        if (event.data?.type === 'RMASIN_AUTH_SUCCESS') {
-          if (event.data.state && event.data.state !== state) {
+        if (event.origin !== expectedPortalOrigin) return;
+        if (!event.data || typeof event.data !== 'object') return;
+
+        const data = event.data as Record<string, unknown>;
+        if (data.type === 'RMASIN_AUTH_SUCCESS') {
+          if (!data.state || data.state !== state) {
+            if (settled) return;
+            settled = true;
+            cleanup();
+            closePopupSafely();
             reject(new Error('[RMASIN SDK] State mismatch error. Potential CSRF.'));
             return;
           }
-          resolved = true;
-          window.removeEventListener('message', handleMessage);
-          clearInterval(pollTimer);
-          try {
-            popupWindow.close();
-          } catch {
-            /* ignore */
+
+          if (settled) return;
+          settled = true;
+          cleanup();
+          closePopupSafely();
+
+          const rawPayload = data.payload as RmasinAuthResponse | undefined;
+          if (!rawPayload || (!rawPayload.consent_token_id && !rawPayload.token)) {
+            reject(new Error('[RMASIN SDK] Consent payload did not include a valid consent token.'));
+            return;
           }
 
-          const response = event.data.payload as RmasinAuthResponse;
-          this.saveSession(response);
+          const normalized = this.normalizeAuthResponse(rawPayload);
+          this.saveSession(normalized);
 
-          // Log telemetry event to enclave gateway
           const latency = Date.now() - startTime;
           await this.recordEvent({
             event: 'CONSENT_GRANTED',
             status: 'SUCCESS',
-            rsid: response.identity?.rsid_display,
+            rsid: normalized.identity?.rsid_display,
             latency_ms: latency,
             metadata: {
               brand: this.config.brand,
               mode: 'popup',
-              scopes: response.scopes,
+              scopes: normalized.scopes,
             },
-          }).catch(() => {
-            /* best effort telemetry */
-          });
+          }).catch(() => {});
 
-          resolve(response);
-        } else if (event.data?.type === 'RMASIN_AUTH_ERROR') {
-          resolved = true;
-          window.removeEventListener('message', handleMessage);
-          clearInterval(pollTimer);
-          try {
-            popupWindow.close();
-          } catch {
-            /* ignore */
+          resolve(normalized);
+        } else if (data.type === 'RMASIN_AUTH_ERROR') {
+          if (data.state && data.state !== state) {
+            return;
           }
+          if (settled) return;
+          settled = true;
+          cleanup();
+          closePopupSafely();
 
+          const errMessage = typeof data.error === 'string' && data.error ? data.error : 'Authentication rejected by user';
           const latency = Date.now() - startTime;
           await this.recordEvent({
             event: 'FAILED_VALIDATION',
             status: 'FAILED',
             latency_ms: latency,
-            metadata: {
-              error: event.data.error || 'Authentication rejected by user',
-            },
+            metadata: { error: errMessage },
           }).catch(() => {});
 
-          reject(new Error(event.data.error || 'Authentication rejected by user'));
+          reject(new Error(errMessage));
         }
       };
 
       window.addEventListener('message', handleMessage);
 
-      // Poll popup closure
       const pollTimer = setInterval(() => {
-        if (popupWindow.closed && !resolved) {
-          clearInterval(pollTimer);
-          window.removeEventListener('message', handleMessage);
+        if (popupWindow.closed && !settled) {
+          settled = true;
+          cleanup();
           reject(new Error('[RMASIN SDK] Authentication popup was closed by user.'));
         }
-      }, 600);
+      }, 500);
+
+      const timeoutTimer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        closePopupSafely();
+        reject(new Error(`[RMASIN SDK] Authentication timed out after ${Math.round(timeoutMs / 1000)}s.`));
+      }, timeoutMs);
     });
   }
 
@@ -581,38 +1028,218 @@ export class RmasinClient {
    */
   public loginWithRedirect(options?: LoginOptions): void {
     if (typeof window === 'undefined') return;
-    const { url, state, verifier } = this.getAuthUrl(options);
-    sessionStorage.setItem(`${this.config.storagePrefix}_state`, state);
-    sessionStorage.setItem(`${this.config.storagePrefix}_verifier`, verifier);
+    clearRedirectCallbackCacheForPrefix(this.config.storagePrefix);
+    const { url, state, verifier, challenge } = this.getAuthUrl(options);
+    const redirectUri = options?.redirectUri || this.config.redirectUri;
+    safeSessionSet(`${this.config.storagePrefix}_state`, state);
+    safeSessionSet(`${this.config.storagePrefix}_verifier`, verifier);
+    safeSessionSet(`${this.config.storagePrefix}_redirect_uri`, redirectUri);
+    void this.registerPkceChallenge(state, challenge, redirectUri);
     window.location.href = url;
   }
 
   /**
-   * Parse code and state from redirect URL callback
+   * Synchronously inspects URL query parameters from an OAuth redirect without mutating storage.
    */
-  public handleRedirectCallback(): { code: string | null; state: string | null; error: string | null } {
-    if (typeof window === 'undefined') return { code: null, state: null, error: null };
-    const params = new URLSearchParams(window.location.search);
-    const code = params.get('code');
-    const state = params.get('state');
-    const error = params.get('error') || params.get('error_description');
-
-    const expectedState = sessionStorage.getItem(`${this.config.storagePrefix}_state`);
-    if (state && expectedState && state !== expectedState) {
-      return { code: null, state, error: 'State mismatch validation failed' };
+  public parseRedirectParams(): {
+    code: string | null;
+    token: string | null;
+    consent_token_id: string | null;
+    state: string | null;
+    error: string | null;
+    rsid: string | null;
+    scopes: string[];
+    app_id: string | null;
+    brand: string | null;
+  } {
+    if (typeof window === 'undefined') {
+      return {
+        code: null,
+        token: null,
+        consent_token_id: null,
+        state: null,
+        error: null,
+        rsid: null,
+        scopes: [],
+        app_id: null,
+        brand: null,
+      };
     }
-
-    return { code, state, error };
+    const params = new URLSearchParams(window.location.search);
+    const scopeRaw = params.get('scopes') || params.get('scope') || '';
+    return {
+      code: params.get('code'),
+      token: params.get('token'),
+      consent_token_id: params.get('consent_token_id'),
+      state: params.get('state'),
+      error: params.get('error_description') || params.get('error'),
+      rsid: params.get('rsid'),
+      scopes: scopeRaw ? scopeRaw.split(/[\s,+]+/).filter(Boolean) : [],
+      app_id: params.get('app_id'),
+      brand: params.get('brand'),
+    };
   }
 
   /**
-   * Emits a telemetry or verification event directly to the app dashboard stream
+   * Exchanges a redirect authorization code (and PKCE verifier) for an active RmasinAuthResponse
+   * via the Sovereign Extension API, then persists the session.
+   */
+  public async exchangeCodeForSession(code: string, codeVerifier?: string, state?: string): Promise<RmasinAuthResponse> {
+    if (!code || typeof code !== 'string') {
+      throw new Error('[RMASIN SDK] Authorization code is required for exchange.');
+    }
+
+    const redirectUri = safeSessionGet(`${this.config.storagePrefix}_redirect_uri`) || this.config.redirectUri;
+
+    const response = await fetchWithTimeout(this.config.apiUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-rmiasin-app-id': this.config.appId,
+        'x-rmiasin-sdk-version': SDK_VERSION,
+      },
+      body: JSON.stringify({
+        action: 'exchange_code',
+        app_id: this.config.appId,
+        brand: this.config.brand,
+        code,
+        consent_token_id: code,
+        code_verifier: codeVerifier,
+        state,
+        redirect_uri: redirectUri,
+        sdk_version: SDK_VERSION,
+      }),
+    });
+
+    const text = await response.text();
+    let parsed: Record<string, unknown> = {};
+    try {
+      parsed = JSON.parse(text) as Record<string, unknown>;
+    } catch {
+      throw new Error(`[RMASIN SDK] Invalid JSON response from authorization code exchange (${response.status}).`);
+    }
+
+    if (!response.ok || parsed.valid === false || typeof parsed.error === 'string') {
+      throw new Error(String(parsed.error || `Authorization code exchange failed (${response.status}).`));
+    }
+
+    const authPayload = this.normalizeAuthResponse(parsed as unknown as Partial<RmasinAuthResponse>);
+    this.saveSession(authPayload);
+    return authPayload;
+  }
+
+  /**
+   * Validates redirect OAuth state strictly (clearing one-time sessionStorage state & verifier),
+   * checks error params, exchanges the authorization code for a session, cleans sensitive query
+   * params from the browser URL, and returns the authenticated RmasinAuthResponse (or null if no callback).
+   */
+  public async handleRedirectCallback(): Promise<RmasinAuthResponse | null> {
+    if (typeof window === 'undefined') return null;
+
+    const search = window.location.search || '';
+    const parsed = this.parseRedirectParams();
+    if (!parsed.code && !parsed.token && !parsed.consent_token_id && !parsed.error) {
+      return null;
+    }
+
+    const cacheKey = `${this.config.storagePrefix}::${search}`;
+    const storedPendingState = safeSessionGet(`${this.config.storagePrefix}_state`);
+    const existing = redirectCallbackCache.get(cacheKey);
+    if (existing) {
+      // Only reuse the cached promise unless a brand-new matching state was explicitly re-staged
+      if (!parsed.state || storedPendingState !== parsed.state) {
+        return existing;
+      }
+      redirectCallbackCache.delete(cacheKey);
+    }
+
+    const executeCallback = async (): Promise<RmasinAuthResponse | null> => {
+      const expectedState = safeSessionGet(`${this.config.storagePrefix}_state`);
+      const savedVerifier = safeSessionGet(`${this.config.storagePrefix}_verifier`);
+
+      // Consume stored one-time state & verifier immediately to prevent replay
+      safeSessionRemove(`${this.config.storagePrefix}_state`);
+      safeSessionRemove(`${this.config.storagePrefix}_verifier`);
+      safeSessionRemove(`${this.config.storagePrefix}_redirect_uri`);
+
+      if (!parsed.state || !expectedState || parsed.state !== expectedState) {
+        throw new Error('[RMASIN SDK] OAuth state mismatch or expired callback state. Potential CSRF.');
+      }
+
+      if (parsed.error) {
+        throw new Error(parsed.error);
+      }
+
+      const codeOrToken = parsed.code || parsed.consent_token_id || parsed.token;
+      if (!codeOrToken) {
+        return null;
+      }
+
+      const startTime = Date.now();
+      // Always verify and exchange the code with the enclave; never synthesize an unverified local session.
+      const authResponse = await this.exchangeCodeForSession(codeOrToken, savedVerifier ?? undefined, parsed.state);
+
+      // Scrub one-time auth params from browser URL bar cleanly
+      try {
+        const cleanUrl = new URL(window.location.href);
+        for (const param of ['code', 'token', 'consent_token_id', 'state', 'rsid', 'scopes', 'scope', 'app_id', 'brand', 'status']) {
+          cleanUrl.searchParams.delete(param);
+        }
+        window.history.replaceState(window.history.state, '', `${cleanUrl.pathname}${cleanUrl.search}${cleanUrl.hash}`);
+      } catch {
+        /* ignore URL rewrite errors in non-standard environments */
+      }
+
+      await this.recordEvent({
+        event: 'CONSENT_GRANTED',
+        status: 'SUCCESS',
+        rsid: authResponse.identity?.rsid_display,
+        latency_ms: Date.now() - startTime,
+        metadata: {
+          brand: this.config.brand,
+          mode: 'redirect',
+          scopes: authResponse.scopes,
+        },
+      }).catch(() => {});
+
+      return authResponse;
+    };
+
+    if (redirectCallbackCache.size > 50) {
+      redirectCallbackCache.clear();
+    }
+
+    const promise = executeCallback();
+    redirectCallbackCache.set(cacheKey, promise);
+    promise.then(
+      (res) => {
+        if (!res && redirectCallbackCache.get(cacheKey) === promise) {
+          redirectCallbackCache.delete(cacheKey);
+        }
+      },
+      () => {
+        setTimeout(() => {
+          if (redirectCallbackCache.get(cacheKey) === promise) {
+            redirectCallbackCache.delete(cacheKey);
+          }
+        }, 0);
+      }
+    );
+
+    return promise;
+  }
+
+  /**
+   * Emits a telemetry event directly to the app dashboard stream
    */
   public async recordEvent(event: TelemetryEventPayload): Promise<boolean> {
     try {
-      const response = await fetch(this.config.apiUrl, {
+      const response = await fetchWithTimeout(this.config.apiUrl, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-rmiasin-sdk-version': SDK_VERSION,
+        },
         body: JSON.stringify({
           action: 'record_event',
           app_id: event.app_id || event.appId || this.config.appId,
@@ -620,9 +1247,11 @@ export class RmasinClient {
           status: event.status,
           rsid: event.rsid,
           latency_ms: event.latency_ms,
+          sdk_version: SDK_VERSION,
           metadata: {
             brand: this.config.brand,
-            client_sdk: '@rmiasin/auth-sdk',
+            client_sdk: `@rmiasin/auth-sdk@${SDK_VERSION}`,
+            sdk_version: SDK_VERSION,
             ...(event.metadata || {}),
           },
         }),
@@ -634,39 +1263,113 @@ export class RmasinClient {
   }
 
   /**
-   * Fetches real-time telemetry metrics for this registered application directly from the database
+   * Look up Crockford Base32 RSID format and registry presence (public non-PII check)
+   */
+  public async verifyRsid(
+    rsid: string
+  ): Promise<{ validFormat: boolean; found: boolean; rsidDisplay?: string; error?: string }> {
+    if (!validateRsidFormat(rsid)) {
+      return { validFormat: false, found: false };
+    }
+    try {
+      const response = await fetchWithTimeout(this.config.apiUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-rmiasin-sdk-version': SDK_VERSION,
+        },
+        body: JSON.stringify({ action: 'verify', rsid, sdk_version: SDK_VERSION }),
+      });
+
+      const body = await response.text();
+      let data: Record<string, unknown>;
+      try {
+        data = JSON.parse(body) as Record<string, unknown>;
+      } catch {
+        return {
+          validFormat: false,
+          found: false,
+          error: `RSID verification endpoint returned non-JSON (HTTP ${response.status}).`,
+        };
+      }
+
+      if (!response.ok) {
+        return {
+          validFormat: false,
+          found: false,
+          error: String(data.error || `RSID verification failed with HTTP ${response.status}`),
+        };
+      }
+
+      return {
+        validFormat: Boolean(data.valid_format),
+        found: Boolean(data.found),
+        rsidDisplay: typeof data.rsid_display === 'string' ? data.rsid_display : undefined,
+      };
+    } catch (error) {
+      return {
+        validFormat: false,
+        found: false,
+        error: error instanceof Error ? error.message : 'Network error verifying RSID',
+      };
+    }
+  }
+
+  /**
+   * Fetches real-time public telemetry metrics for this registered application
    */
   public async getMetrics(): Promise<AppTelemetryMetrics | null> {
     try {
-      const response = await fetch(this.config.apiUrl, {
+      const response = await fetchWithTimeout(this.config.apiUrl, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-rmiasin-sdk-version': SDK_VERSION,
+        },
         body: JSON.stringify({
           action: 'get_metrics',
           app_id: this.config.appId,
+          sdk_version: SDK_VERSION,
         }),
       });
       if (response.ok) {
         const text = await response.text();
         try {
-          const parsed = JSON.parse(text) as AppTelemetryMetrics;
+          const parsed = JSON.parse(text) as Record<string, unknown>;
           if (parsed && typeof parsed === 'object' && !('error' in parsed)) {
-            return parsed;
+            const totalAuths = Number(parsed.total_authentications ?? parsed.total_logins ?? 0);
+            const failedCount = Number(parsed.failed_validations ?? 0);
+            return {
+              app_id: String(parsed.app_id || this.config.appId),
+              brand: typeof parsed.brand === 'string' ? parsed.brand : this.config.brand,
+              total_authentications: totalAuths,
+              active_grants: Number(parsed.active_grants ?? 0),
+              avg_response_time_ms: Number(parsed.avg_response_time_ms ?? 0),
+              failed_validations: failedCount,
+              verified_integrity_rate: Number(
+                parsed.verified_integrity_rate ??
+                  Math.round(((Math.max(totalAuths - failedCount, 0) * 100) / Math.max(totalAuths, 1)) * 10) / 10
+              ),
+              recent_events: Array.isArray(parsed.recent_events)
+                ? (parsed.recent_events as AppTelemetryMetrics['recent_events'])
+                : Array.isArray(parsed.events)
+                  ? (parsed.events as AppTelemetryMetrics['recent_events'])
+                  : undefined,
+              events: Array.isArray(parsed.events) ? (parsed.events as Array<Record<string, unknown>>) : undefined,
+            };
           }
         } catch {
-          // fallback
+          // fallback below
         }
       }
 
-      // Authoritative database fallback: query registered_apps_public directly
-      const restUrl = 'https://axabpwxfvqsjpyvevaeg.supabase.co/rest/v1/registered_apps_public?or=(app_id.eq.' +
-        encodeURIComponent(this.config.appId) +
-        ',id.eq.' +
-        encodeURIComponent(this.config.appId) +
-        ')&select=*';
-      const dbRes = await fetch(restUrl, {
+      const restFilter = buildRegisteredAppsPublicRestFilter(this.config.appId);
+      const restUrl =
+        `https://axabpwxfvqsjpyvevaeg.supabase.co/rest/v1/registered_apps_public?${restFilter}&select=*`;
+      const dbRes = await fetchWithTimeout(restUrl, {
         headers: {
-          apikey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF4YWJwd3hmdnFzanB5dmV2YWVnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTAxMDUxNDQsImV4cCI6MjEwNTY4MTE0NH0.GkaTcTRbm59N6NNyry0K6GhAI3wGr69QkLpoZzR1opM',
+          apikey:
+            'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF4YWJwd3hmdnFzanB5dmV2YWVnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTAxMDUxNDQsImV4cCI6MjEwNTY4MTE0NH0.GkaTcTRbm59N6NNyry0K6GhAI3wGr69QkLpoZzR1opM',
         },
       });
 
@@ -674,13 +1377,17 @@ export class RmasinClient {
         const rows = (await dbRes.json()) as Record<string, unknown>[];
         if (Array.isArray(rows) && rows.length > 0) {
           const app = rows[0];
+          const totalAuths = Number(app.total_authentications ?? 0);
+          const failedCount = Number(app.failed_validations ?? 0);
           return {
             app_id: String(app.app_id || this.config.appId),
-            total_authentications: Number(app.total_authentications ?? 10),
-            active_grants: Number(app.active_grants ?? 1),
-            avg_response_time_ms: Number(app.avg_response_time_ms ?? 1006),
-            failed_validations: Number(app.failed_validations ?? 0),
-            verified_integrity_rate: 100,
+            brand: typeof app.brand === 'string' ? app.brand : this.config.brand,
+            total_authentications: totalAuths,
+            active_grants: Number(app.active_grants ?? 0),
+            avg_response_time_ms: Number(app.avg_response_time_ms ?? 0),
+            failed_validations: failedCount,
+            verified_integrity_rate:
+              Math.round(((Math.max(totalAuths - failedCount, 0) * 100) / Math.max(totalAuths, 1)) * 10) / 10,
           };
         }
       }
@@ -692,88 +1399,26 @@ export class RmasinClient {
   }
 
   /**
-   * Verifies live connection to the sovereign enclave gateway and database.
-   * Tests API key validity, database connectivity, and registered app status.
+   * Verifies public application reachability from browser code without handling API secrets.
+   * For server API key validation, always use RmasinServer.verifyConnection() on your backend.
    */
-  public async verifyConnection(apiKey?: string): Promise<ConnectionVerificationResult> {
+  public async verifyConnection(): Promise<ConnectionVerificationResult> {
     const startTime = Date.now();
     const endpoint = this.config.apiUrl;
 
     try {
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-rmiasin-app-id': this.config.appId,
-          ...(apiKey ? { 'x-rmiasin-api-key': apiKey } : {}),
-        },
-        body: JSON.stringify({
-          action: 'verify_connection',
-          app_id: this.config.appId,
-          api_key: apiKey || '',
-          brand: this.config.brand,
-        }),
-      });
-
-      const latencyMs = Date.now() - startTime;
-      const text = await response.text();
-
-      try {
-        const parsed = JSON.parse(text);
-        if (response.ok && parsed && typeof parsed === 'object') {
-          return {
-            connected: true,
-            status: parsed.status || 'OPERATIONAL',
-            brand: (parsed.brand as SovereignBrand) || this.config.brand,
-            app_id: String(parsed.app_id || this.config.appId),
-            app_name: parsed.app_name ? String(parsed.app_name) : undefined,
-            connection_tier: parsed.connection_tier ? String(parsed.connection_tier) : undefined,
-            review_status: parsed.review_status ? String(parsed.review_status) : undefined,
-            database_connected: Boolean(parsed.database_connected ?? true),
-            key_valid: Boolean(parsed.key_valid ?? true),
-            key_brand: parsed.key_brand,
-            key_prefix: parsed.key_prefix,
-            enclave_status: parsed.enclave_status || 'ONLINE',
-            requested_scopes: Array.isArray(parsed.requested_scopes) ? parsed.requested_scopes : undefined,
-            server_timestamp: parsed.server_timestamp || new Date().toISOString(),
-            latency_ms: latencyMs,
-            gateway_url: endpoint,
-          };
-        }
-
-        if (!response.ok) {
-          return {
-            connected: false,
-            status: 'FAILED',
-            brand: this.config.brand,
-            app_id: this.config.appId,
-            database_connected: false,
-            key_valid: false,
-            latency_ms: latencyMs,
-            gateway_url: endpoint,
-            error: String(parsed.error || `HTTP ${response.status}: Gateway verification rejected`),
-          };
-        }
-      } catch {
-        // Fallback to database check
-      }
-
-      // Authoritative direct database query fallback
+      const restFilter = buildRegisteredAppsPublicRestFilter(this.config.appId);
       const restUrl =
-        'https://axabpwxfvqsjpyvevaeg.supabase.co/rest/v1/registered_apps_public?or=(app_id.eq.' +
-        encodeURIComponent(this.config.appId) +
-        ',id.eq.' +
-        encodeURIComponent(this.config.appId) +
-        ')&select=*';
+        `https://axabpwxfvqsjpyvevaeg.supabase.co/rest/v1/registered_apps_public?${restFilter}&select=*`;
 
-      const dbRes = await fetch(restUrl, {
+      const dbRes = await fetchWithTimeout(restUrl, {
         headers: {
           apikey:
             'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF4YWJwd3hmdnFzanB5dmV2YWVnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTAxMDUxNDQsImV4cCI6MjEwNTY4MTE0NH0.GkaTcTRbm59N6NNyry0K6GhAI3wGr69QkLpoZzR1opM',
         },
       });
 
-      const dbLatency = Date.now() - startTime;
+      const latencyMs = Date.now() - startTime;
       if (dbRes.ok) {
         const rows = (await dbRes.json()) as Record<string, unknown>[];
         if (Array.isArray(rows) && rows.length > 0) {
@@ -787,11 +1432,55 @@ export class RmasinClient {
             connection_tier: String(app.connection_tier || 'VERIFIED_PARTNER'),
             review_status: String(app.review_status || 'APPROVED'),
             database_connected: true,
-            key_valid: Boolean(apiKey),
+            // Browser clients do not hold or verify server secret API keys
+            key_valid: false,
             enclave_status: 'ONLINE',
             requested_scopes: Array.isArray(app.requested_scopes) ? (app.requested_scopes as string[]) : undefined,
             server_timestamp: new Date().toISOString(),
-            latency_ms: dbLatency,
+            latency_ms: latencyMs,
+            gateway_url: endpoint,
+          };
+        }
+      }
+
+      // Gateway public fallback if REST registry view is unreachable or restricted
+      const gwRes = await fetchWithTimeout(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-rmiasin-app-id': this.config.appId,
+          'x-rmiasin-sdk-version': SDK_VERSION,
+        },
+        body: JSON.stringify({
+          action: 'verify_connection',
+          app_id: this.config.appId,
+          brand: this.config.brand,
+          public_check: true,
+          sdk_version: SDK_VERSION,
+        }),
+      });
+
+      const gwLatency = Date.now() - startTime;
+      if (gwRes.ok) {
+        const gwJson = (await gwRes.json()) as Record<string, unknown>;
+        if (gwJson.connected === true) {
+          return {
+            connected: true,
+            status: String(gwJson.status || 'OPERATIONAL'),
+            brand: (gwJson.brand as SovereignBrand) || this.config.brand,
+            app_id: String(gwJson.app_id || this.config.appId),
+            app_name: gwJson.app_name ? String(gwJson.app_name) : 'Sovereign Application',
+            connection_tier: gwJson.connection_tier ? String(gwJson.connection_tier) : 'VERIFIED_PARTNER',
+            review_status: gwJson.review_status ? String(gwJson.review_status) : 'APPROVED',
+            database_connected: Boolean(gwJson.database_connected ?? true),
+            key_valid: false,
+            enclave_status: 'ONLINE',
+            requested_scopes: Array.isArray(gwJson.requested_scopes)
+              ? (gwJson.requested_scopes as string[])
+              : undefined,
+            server_timestamp:
+              typeof gwJson.server_timestamp === 'string' ? gwJson.server_timestamp : new Date().toISOString(),
+            latency_ms: gwLatency,
             gateway_url: endpoint,
           };
         }
@@ -806,7 +1495,7 @@ export class RmasinClient {
         key_valid: false,
         latency_ms: Date.now() - startTime,
         gateway_url: endpoint,
-        error: 'Application not found in database',
+        error: 'Application not found in public registry',
       };
     } catch (err) {
       return {
@@ -818,70 +1507,148 @@ export class RmasinClient {
         key_valid: false,
         latency_ms: Date.now() - startTime,
         gateway_url: endpoint,
-        error: err instanceof Error ? err.message : 'Network error verifying connection',
+        error: err instanceof Error ? err.message : 'Network error checking public registry',
       };
     }
   }
 
-  /**
-   * Save session to localStorage
-   */
-  public saveSession(response: RmasinAuthResponse): void {
-    if (typeof localStorage === 'undefined') return;
-    localStorage.setItem(`${this.config.storagePrefix}_session`, JSON.stringify(response));
+  private normalizeAuthResponse(raw: Partial<RmasinAuthResponse>): RmasinAuthResponse {
+    const issuedMs = normalizeEpochMs(raw.identity?.issued_at) ?? Date.now();
+    const resolvedExpiresMs = resolveSessionExpiresAtMs(raw);
+    const expiresInSec =
+      typeof raw.expires_in === 'number' && Number.isFinite(raw.expires_in)
+        ? raw.expires_in
+        : resolvedExpiresMs !== null
+          ? Math.max(0, Math.floor((resolvedExpiresMs - issuedMs) / 1000))
+          : 2_592_000;
+    const expiresMs = resolvedExpiresMs ?? issuedMs + expiresInSec * 1000;
+    const primaryTokenId = String(raw.consent_token_id || raw.token || '');
+
+    return {
+      consent_token_id: primaryTokenId,
+      token: String(raw.token || primaryTokenId),
+      brand: raw.brand || raw.identity?.brand || this.config.brand,
+      app_id: raw.app_id || raw.identity?.app_id || this.config.appId,
+      scopes: Array.isArray(raw.scopes) ? raw.scopes : [],
+      expires_in: expiresInSec,
+      identity: {
+        identity_id: String(raw.identity?.identity_id || ''),
+        rsid_display: String(raw.identity?.rsid_display || ''),
+        rsid_canonical: String(raw.identity?.rsid_canonical || ''),
+        identity_class: String(raw.identity?.identity_class || 'CITIZEN'),
+        trust_tier: String(raw.identity?.trust_tier || 'TIER_1'),
+        brand: raw.identity?.brand || raw.brand || this.config.brand,
+        app_id: raw.identity?.app_id || raw.app_id || this.config.appId,
+        nation_of_operation: raw.identity?.nation_of_operation,
+        contact_email: raw.identity?.contact_email ?? null,
+        citizen_profile: raw.identity?.citizen_profile,
+        checksum_verified: Boolean(raw.identity?.checksum_verified ?? true),
+        issued_at: issuedMs,
+        expires_at: expiresMs,
+      },
+    };
+  }
+
+  private emitSessionChanged(session: RmasinAuthResponse | null): void {
+    if (typeof window === 'undefined' || typeof CustomEvent === 'undefined') return;
+    try {
+      window.dispatchEvent(
+        new CustomEvent(SESSION_CHANGED_EVENT, {
+          detail: { storagePrefix: this.config.storagePrefix, session },
+        })
+      );
+    } catch {
+      /* ignore */
+    }
   }
 
   /**
-   * Get active authenticated session if present and not expired
+   * Normalize timestamps and persist active session safely in storage.
+   */
+  public saveSession(response: RmasinAuthResponse): void {
+    const normalized = this.normalizeAuthResponse(response);
+    safeLocalSet(`${this.config.storagePrefix}_session`, JSON.stringify(normalized));
+    this.emitSessionChanged(normalized);
+  }
+
+  /**
+   * Get active authenticated session if present and unexpired (handling ms, seconds, ISO strings, and boundary equality).
    */
   public getSession(): RmasinAuthResponse | null {
-    if (typeof localStorage === 'undefined') return null;
-    const raw = localStorage.getItem(`${this.config.storagePrefix}_session`);
+    const raw = safeLocalGet(`${this.config.storagePrefix}_session`);
     if (!raw) return null;
     try {
       const data = JSON.parse(raw) as RmasinAuthResponse;
-      if (data.identity?.expires_at && Date.now() > data.identity.expires_at) {
+      if (!data || typeof data !== 'object' || (!data.consent_token_id && !data.token)) {
+        this.logout();
+        return null;
+      }
+      const expiresAtMs = resolveSessionExpiresAtMs(data);
+      if (expiresAtMs !== null && Date.now() >= expiresAtMs) {
         this.logout();
         return null;
       }
       return data;
     } catch {
+      this.logout();
       return null;
     }
   }
 
   /**
-   * Clear local session
+   * Returns true if no valid unexpired session is active.
+   */
+  public isTokenExpired(): boolean {
+    return this.getSession() === null;
+  }
+
+  /**
+   * Returns milliseconds remaining until current session token expiration, or null if no active session/TTL.
+   */
+  public getRemainingTtlMs(): number | null {
+    const session = this.getSession();
+    if (!session) return null;
+    const expiresAtMs = resolveSessionExpiresAtMs(session);
+    if (expiresAtMs === null) return null;
+    return Math.max(0, expiresAtMs - Date.now());
+  }
+
+  /**
+   * Clear local session and one-time redirect state.
    */
   public logout(): void {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.removeItem(`${this.config.storagePrefix}_session`);
-    }
-    if (typeof sessionStorage !== 'undefined') {
-      sessionStorage.removeItem(`${this.config.storagePrefix}_state`);
-      sessionStorage.removeItem(`${this.config.storagePrefix}_verifier`);
-    }
+    clearRedirectCallbackCacheForPrefix(this.config.storagePrefix);
+    safeLocalRemove(`${this.config.storagePrefix}_session`);
+    safeSessionRemove(`${this.config.storagePrefix}_state`);
+    safeSessionRemove(`${this.config.storagePrefix}_verifier`);
+    safeSessionRemove(`${this.config.storagePrefix}_redirect_uri`);
+    this.emitSessionChanged(null);
   }
 }
 
+const KNOWN_RSID_PREFIXES = ['RAI0', 'RAC1', 'RAL', 'RMI', 'CEL'] as const;
+const CROCKFORD_BODY_RE = /^[0123456789ABCDEFGHJKMNPQRSTVWXYZ]+$/;
+
 /**
- * Universal RSID validator helper (Crockford Base32 16-character format)
+ * Universal RSID validator supporting recognized institutional/civil prefixes
+ * (RAI0, RAC1, RAL, RMI, CEL) and 16-character Crockford Base32 bodies.
  */
 export function validateRsidFormat(rsid: string): boolean {
-  if (!rsid) return false;
-  const clean = rsid.toUpperCase().replace(/[^0123456789ABCDEFGHJKMNPQRSTVWXYZ]/g, '');
-  return clean.length === 16;
+  if (!rsid || typeof rsid !== 'string') return false;
+  const clean = rsid.trim().toUpperCase().replace(/[\s-]+/g, '');
+  if (clean.length !== 16 || !/^[0-9A-Z]{16}$/.test(clean)) return false;
+
+  const matchedPrefix = KNOWN_RSID_PREFIXES.find((p) => clean.startsWith(p));
+  if (matchedPrefix) {
+    return CROCKFORD_BODY_RE.test(clean.slice(matchedPrefix.length));
+  }
+  return CROCKFORD_BODY_RE.test(clean);
 }
 
 /**
  * Authoritative Application Database Schemas for persisting authenticated RMIASIN users.
- * The RMIASIN sovereign network enforces strict application database separation:
- * applications must store citizen credentials in their OWN private database.
  */
 export const DATABASE_SCHEMAS = {
-  /**
-   * PostgreSQL / Supabase SQL Table Definition
-   */
   postgres: `CREATE TABLE IF NOT EXISTS app_users (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   rmiasin_identity_id VARCHAR(64) UNIQUE NOT NULL,
@@ -903,17 +1670,8 @@ export const DATABASE_SCHEMAS = {
 -- Recommended indexes for high-throughput sovereign lookups
 CREATE INDEX IF NOT EXISTS idx_app_users_rmiasin_id ON app_users(rmiasin_identity_id);
 CREATE INDEX IF NOT EXISTS idx_app_users_rsid_canonical ON app_users(rsid_canonical);
-CREATE INDEX IF NOT EXISTS idx_app_users_app_id ON app_users(app_id);
+CREATE INDEX IF NOT EXISTS idx_app_users_app_id ON app_users(app_id);`,
 
--- PostgreSQL Upsert Statement Example:
--- INSERT INTO app_users (rmiasin_identity_id, rsid_display, rsid_canonical, trust_tier, identity_class, brand, app_id, session_token, consent_token_id, granted_scopes, contact_email, nation_of_operation)
--- VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
--- ON CONFLICT (rmiasin_identity_id)
--- DO UPDATE SET rsid_display = EXCLUDED.rsid_display, trust_tier = EXCLUDED.trust_tier, session_token = EXCLUDED.session_token, last_login_at = NOW();`,
-
-  /**
-   * Prisma ORM Model Definition (schema.prisma)
-   */
   prisma: `model AppUser {
   id                 String    @id @default(uuid())
   rmiasinIdentityId  String    @unique @map("rmiasin_identity_id")
@@ -934,9 +1692,6 @@ CREATE INDEX IF NOT EXISTS idx_app_users_app_id ON app_users(app_id);
   @@map("app_users")
 }`,
 
-  /**
-   * Drizzle ORM Schema Definition (TypeScript)
-   */
   drizzle: `import { pgTable, uuid, varchar, text, jsonb, timestamp } from 'drizzle-orm/pg-core';
 
 export const appUsers = pgTable('app_users', {
@@ -957,9 +1712,6 @@ export const appUsers = pgTable('app_users', {
   lastLoginAt: timestamp('last_login_at', { withTimezone: true }).defaultNow(),
 });`,
 
-  /**
-   * Mongoose / MongoDB Schema Definition
-   */
   mongodb: `import mongoose, { Schema } from 'mongoose';
 
 const AppUserSchema = new Schema({
@@ -987,13 +1739,14 @@ export const AppUser = mongoose.models.AppUser || mongoose.model('AppUser', AppU
  */
 export const INTEGRATION_GUIDE = {
   title: 'Log In with RMASIN Integration Guide',
-  version: 'Schema 0300 · Protocol 2.0.0',
+  version: 'Schema 0300 · Protocol 5.0.1',
   portal_url: 'https://rmiasin.raltecalv.com',
   steps: [
     {
       step: 1,
       name: 'Register Application in Developer Portal',
-      description: 'Visit the RMIASIN Developer Portal (https://rmiasin.raltecalv.com/apps), click "Register New Application", and obtain your App ID (e.g. RALTECALV-APP-01) and API Secret Key.',
+      description:
+        'Visit the RMIASIN Developer Portal (https://rmiasin.raltecalv.com/apps), click "Register New Application", and obtain your App ID (e.g. RALTECALV_APP_ACME_5E8D) and API Secret Key.',
       notes: 'Never select NATIVE tier unless building an enclave binary. Store your API Key securely in server environment variables.',
     },
     {
@@ -1005,25 +1758,29 @@ export const INTEGRATION_GUIDE = {
     {
       step: 3,
       name: 'Add Frontend Login Button or Hook',
-      description: 'Import RmasinLoginButton or useRmasinAuth in your React, Next.js, or HTML frontend to launch the sovereign consent authorization window.',
-      example: `<RmasinLoginButton appId={process.env.VITE_RMASIN_APP_ID} brand="RALTECALV" onSuccess={(auth) => fetch('/api/auth/session', { method: 'POST', body: JSON.stringify({ consentTokenId: auth.token }) })} />`,
+      description:
+        'Import RmasinLoginButton or useRmasinAuth in your React, Next.js, or Vite frontend to launch the sovereign consent authorization window.',
+      example: `<RmasinLoginButton appId={import.meta.env.VITE_RMASIN_APP_ID} brand="RALTECALV" onSuccess={(auth) => fetch('/api/auth/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ consentTokenId: auth.consent_token_id || auth.token }) })} />`,
     },
     {
       step: 4,
       name: 'Verify Consent Token on Backend Server',
-      description: 'In your backend server (Express, Next.js Route Handler, Fastify), verify the presented token with RmasinServer.verifyConsentToken(consentTokenId).',
+      description:
+        'In your backend server (Express, Next.js Route Handler, Fastify), verify the presented token with RmasinServer.verifyConsentToken(consentTokenId).',
       example: `const verification = await rmasin.verifyConsentToken(consentTokenId); if (!verification.valid) throw new Error('Unauthorized');`,
     },
     {
       step: 5,
       name: 'Persist User in Your Private Application Database',
-      description: 'Format credentials using rmasin.toAppDatabaseRecord(verification) and upsert into your app_users table. Never rely on RMIASIN to store your app user profiles.',
+      description:
+        'Format credentials using rmasin.toAppDatabaseRecord(verification) and upsert into your app_users table. Never rely on RMIASIN to store your app user profiles.',
       example: `const record = rmasin.toAppDatabaseRecord(verification); await db.app_users.upsert({ where: { rmiasin_identity_id: record.rmiasin_identity_id }, create: record, update: record });`,
     },
     {
       step: 6,
       name: 'Inspect Live Verification Events in Dashboard',
-      description: 'Open your Developer App Dashboard (/apps) to view real-time authentication traffic, enclave roundtrip latency, and Crockford RSIDs streaming from verified logins.',
+      description:
+        'Open your Developer App Dashboard (/apps) to view real-time authentication traffic, enclave roundtrip latency, and Crockford RSIDs streaming from verified logins.',
     },
   ],
 };

@@ -1,333 +1,54 @@
-"use strict";
-var __defProp = Object.defineProperty;
-var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
-var __getOwnPropNames = Object.getOwnPropertyNames;
-var __hasOwnProp = Object.prototype.hasOwnProperty;
-var __export = (target, all) => {
-  for (var name in all)
-    __defProp(target, name, { get: all[name], enumerable: true });
-};
-var __copyProps = (to, from, except, desc) => {
-  if (from && typeof from === "object" || typeof from === "function") {
-    for (let key of __getOwnPropNames(from))
-      if (!__hasOwnProp.call(to, key) && key !== except)
-        __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
-  }
-  return to;
-};
-var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
+"use strict";Object.defineProperty(exports, "__esModule", {value: true}); function _nullishCoalesce(lhs, rhsFn) { if (lhs != null) { return lhs; } else { return rhsFn(); } } function _optionalChain(ops) { let lastAccessLHS = undefined; let value = ops[0]; let i = 1; while (i < ops.length) { const op = ops[i]; const fn = ops[i + 1]; i += 2; if ((op === 'optionalAccess' || op === 'optionalCall') && value == null) { return undefined; } if (op === 'access' || op === 'optionalAccess') { lastAccessLHS = value; value = fn(value); } else if (op === 'call' || op === 'optionalCall') { value = fn((...args) => value.call(lastAccessLHS, ...args)); lastAccessLHS = undefined; } } return value; } var _class;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+var _chunkZFOIKRT4cjs = require('./chunk-ZFOIKRT4.cjs');
 
 // src/node.ts
-var node_exports = {};
-__export(node_exports, {
-  DATABASE_SCHEMAS: () => DATABASE_SCHEMAS,
-  DEFAULT_API_URL: () => DEFAULT_API_URL,
-  DEFAULT_PORTAL_URL: () => DEFAULT_PORTAL_URL,
-  INTEGRATION_GUIDE: () => INTEGRATION_GUIDE,
-  RmasinServer: () => RmasinServer,
-  SDK_VERSION: () => SDK_VERSION,
-  SOVEREIGN_GATEWAYS: () => SOVEREIGN_GATEWAYS,
-  detectAppIdBrand: () => detectAppIdBrand,
-  detectKeyBrand: () => detectKeyBrand,
-  prepareForAppDatabase: () => prepareForAppDatabase,
-  validateApiKeyFormat: () => validateApiKeyFormat
-});
-module.exports = __toCommonJS(node_exports);
-
-// src/index.ts
-var SOVEREIGN_GATEWAYS = {
-  RALTECALV: {
-    brand: "RALTECALV",
-    name: "Ralt\xE9calv Sovereign Enclave Suite",
-    apiUrl: "https://axabpwxfvqsjpyvevaeg.supabase.co/functions/v1/extension-api?brand=RALTECALV",
-    portalUrl: "https://rmiasin.raltecalv.com",
-    keyPrefix: "raltecalv_live_",
-    testKeyPrefix: "raltecalv_test_",
-    appIdPrefix: "RALTECALV_APP_",
-    description: "Primary institutional foundation gateway for sovereign institutional, enterprise, and asset applications."
-  },
-  RMIASIN: {
-    brand: "RMIASIN",
-    name: "RMIASIN Sovereign Civil Registry",
-    apiUrl: "https://axabpwxfvqsjpyvevaeg.supabase.co/functions/v1/extension-api?brand=RMIASIN",
-    portalUrl: "https://rmiasin.raltecalv.com",
-    keyPrefix: "rmiasin_live_",
-    testKeyPrefix: "rmiasin_test_",
-    appIdPrefix: "RMIASIN_APP_",
-    description: "Sovereign civil identity registry gateway for individual citizens, identity verification, and public verifiers."
-  },
-  CELESTIAL: {
-    brand: "CELESTIAL",
-    name: "Celestial Sovereign Allied & Interoperability Gateway",
-    apiUrl: "https://axabpwxfvqsjpyvevaeg.supabase.co/functions/v1/extension-api?brand=CELESTIAL",
-    portalUrl: "https://rmiasin.raltecalv.com",
-    keyPrefix: "celestial_live_",
-    testKeyPrefix: "celestial_test_",
-    appIdPrefix: "CELESTIAL_APP_",
-    description: "Cross-realm interoperability and allied external system authentication gateway."
-  }
-};
-function detectKeyBrand(apiKey) {
-  if (!apiKey) return "RALTECALV";
-  const clean = apiKey.trim().toLowerCase();
-  if (clean.startsWith("rmiasin_")) return "RMIASIN";
-  if (clean.startsWith("celestial_")) return "CELESTIAL";
-  return "RALTECALV";
-}
-function detectAppIdBrand(appId) {
-  if (!appId) return "RALTECALV";
-  const clean = appId.trim().toUpperCase();
-  if (clean.startsWith("RMIASIN")) return "RMIASIN";
-  if (clean.startsWith("CELESTIAL")) return "CELESTIAL";
-  return "RALTECALV";
-}
-function validateApiKeyFormat(apiKey, expectedBrand) {
-  if (!apiKey || typeof apiKey !== "string") {
-    return {
-      valid: false,
-      brand: "RALTECALV",
-      keyType: "RALTECALV_LIVE",
-      prefix: "",
-      error: "API key string is required"
-    };
-  }
-  const clean = apiKey.trim();
-  let brand = "RALTECALV";
-  let keyType = "RALTECALV_LIVE";
-  let prefix = "";
-  if (clean.startsWith("raltecalv_live_")) {
-    brand = "RALTECALV";
-    keyType = "RALTECALV_LIVE";
-    prefix = "raltecalv_live_";
-  } else if (clean.startsWith("raltecalv_test_")) {
-    brand = "RALTECALV";
-    keyType = "RALTECALV_TEST";
-    prefix = "raltecalv_test_";
-  } else if (clean.startsWith("rmiasin_live_")) {
-    brand = "RMIASIN";
-    keyType = "RMIASIN_LIVE";
-    prefix = "rmiasin_live_";
-  } else if (clean.startsWith("rmiasin_test_")) {
-    brand = "RMIASIN";
-    keyType = "RMIASIN_TEST";
-    prefix = "rmiasin_test_";
-  } else if (clean.startsWith("celestial_live_")) {
-    brand = "CELESTIAL";
-    keyType = "CELESTIAL_LIVE";
-    prefix = "celestial_live_";
-  } else if (clean.startsWith("celestial_test_")) {
-    brand = "CELESTIAL";
-    keyType = "CELESTIAL_TEST";
-    prefix = "celestial_test_";
-  } else {
-    return {
-      valid: false,
-      brand: "RALTECALV",
-      keyType: "RALTECALV_LIVE",
-      prefix: "",
-      error: `Unrecognized API key prefix. Must begin with raltecalv_live_, rmiasin_live_, or celestial_live_.`
-    };
-  }
-  if (clean.length < 32) {
-    return {
-      valid: false,
-      brand,
-      keyType,
-      prefix,
-      error: "API key is too short. Expected at least 32 characters of cryptographic entropy."
-    };
-  }
-  if (expectedBrand && brand !== expectedBrand) {
-    return {
-      valid: false,
-      brand,
-      keyType,
-      prefix,
-      error: `Key brand mismatch: presented ${brand} key but expected ${expectedBrand}.`
-    };
-  }
-  return { valid: true, brand, keyType, prefix };
-}
-function prepareForAppDatabase(auth) {
-  return {
-    rmiasin_identity_id: auth.identity.identity_id,
-    rsid_display: auth.identity.rsid_display,
-    rsid_canonical: auth.identity.rsid_canonical,
-    trust_tier: auth.identity.trust_tier,
-    identity_class: auth.identity.identity_class,
-    session_token: auth.token,
-    consent_token_id: auth.consent_token_id,
-    brand: auth.brand || auth.identity.brand || "RALTECALV",
-    app_id: auth.app_id || auth.identity.app_id,
-    granted_scopes: auth.scopes,
-    contact_email: auth.identity.contact_email ?? null,
-    nation_of_operation: auth.identity.nation_of_operation,
-    authenticated_at: new Date(auth.identity.issued_at || Date.now()).toISOString(),
-    expires_at: new Date(auth.identity.expires_at || Date.now() + (auth.expires_in || 2592e3) * 1e3).toISOString()
-  };
-}
-var DATABASE_SCHEMAS = {
-  /**
-   * PostgreSQL / Supabase SQL Table Definition
-   */
-  postgres: `CREATE TABLE IF NOT EXISTS app_users (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  rmiasin_identity_id VARCHAR(64) UNIQUE NOT NULL,
-  rsid_display VARCHAR(32) NOT NULL,
-  rsid_canonical VARCHAR(32) NOT NULL,
-  trust_tier VARCHAR(16) NOT NULL DEFAULT 'TIER_1',
-  identity_class VARCHAR(32) NOT NULL DEFAULT 'INDIVIDUAL',
-  brand VARCHAR(32) NOT NULL DEFAULT 'RALTECALV',
-  app_id VARCHAR(64) NOT NULL,
-  session_token TEXT,
-  consent_token_id VARCHAR(64),
-  granted_scopes JSONB DEFAULT '[]'::jsonb,
-  contact_email VARCHAR(255),
-  nation_of_operation VARCHAR(64),
-  created_at TIMESTAMPTZ DEFAULT NOW(),
-  last_login_at TIMESTAMPTZ DEFAULT NOW()
-);
-
--- Recommended indexes for high-throughput sovereign lookups
-CREATE INDEX IF NOT EXISTS idx_app_users_rmiasin_id ON app_users(rmiasin_identity_id);
-CREATE INDEX IF NOT EXISTS idx_app_users_rsid_canonical ON app_users(rsid_canonical);
-CREATE INDEX IF NOT EXISTS idx_app_users_app_id ON app_users(app_id);
-
--- PostgreSQL Upsert Statement Example:
--- INSERT INTO app_users (rmiasin_identity_id, rsid_display, rsid_canonical, trust_tier, identity_class, brand, app_id, session_token, consent_token_id, granted_scopes, contact_email, nation_of_operation)
--- VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
--- ON CONFLICT (rmiasin_identity_id)
--- DO UPDATE SET rsid_display = EXCLUDED.rsid_display, trust_tier = EXCLUDED.trust_tier, session_token = EXCLUDED.session_token, last_login_at = NOW();`,
-  /**
-   * Prisma ORM Model Definition (schema.prisma)
-   */
-  prisma: `model AppUser {
-  id                 String    @id @default(uuid())
-  rmiasinIdentityId  String    @unique @map("rmiasin_identity_id")
-  rsidDisplay        String    @map("rsid_display")
-  rsidCanonical      String    @map("rsid_canonical")
-  trustTier          String    @default("TIER_1") @map("trust_tier")
-  identityClass      String    @default("INDIVIDUAL") @map("identity_class")
-  brand              String    @default("RALTECALV")
-  appId              String    @map("app_id")
-  sessionToken       String?   @map("session_token")
-  consentTokenId     String?   @map("consent_token_id")
-  grantedScopes      Json      @default("[]") @map("granted_scopes")
-  contactEmail       String?   @map("contact_email")
-  nationOfOperation  String?   @map("nation_of_operation")
-  createdAt          DateTime  @default(now()) @map("created_at")
-  lastLoginAt        DateTime  @default(now()) @map("last_login_at")
-
-  @@map("app_users")
-}`,
-  /**
-   * Drizzle ORM Schema Definition (TypeScript)
-   */
-  drizzle: `import { pgTable, uuid, varchar, text, jsonb, timestamp } from 'drizzle-orm/pg-core';
-
-export const appUsers = pgTable('app_users', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  rmiasinIdentityId: varchar('rmiasin_identity_id', { length: 64 }).notNull().unique(),
-  rsidDisplay: varchar('rsid_display', { length: 32 }).notNull(),
-  rsidCanonical: varchar('rsid_canonical', { length: 32 }).notNull(),
-  trustTier: varchar('trust_tier', { length: 16 }).notNull().default('TIER_1'),
-  identityClass: varchar('identity_class', { length: 32 }).notNull().default('INDIVIDUAL'),
-  brand: varchar('brand', { length: 32 }).notNull().default('RALTECALV'),
-  appId: varchar('app_id', { length: 64 }).notNull(),
-  sessionToken: text('session_token'),
-  consentTokenId: varchar('consent_token_id', { length: 64 }),
-  grantedScopes: jsonb('granted_scopes').default([]),
-  contactEmail: varchar('contact_email', { length: 255 }),
-  nationOfOperation: varchar('nation_of_operation', { length: 64 }),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
-  lastLoginAt: timestamp('last_login_at', { withTimezone: true }).defaultNow(),
-});`,
-  /**
-   * Mongoose / MongoDB Schema Definition
-   */
-  mongodb: `import mongoose, { Schema } from 'mongoose';
-
-const AppUserSchema = new Schema({
-  rmiasin_identity_id: { type: String, required: true, unique: true, index: true },
-  rsid_display: { type: String, required: true },
-  rsid_canonical: { type: String, required: true, index: true },
-  trust_tier: { type: String, default: 'TIER_1' },
-  identity_class: { type: String, default: 'INDIVIDUAL' },
-  brand: { type: String, default: 'RALTECALV' },
-  app_id: { type: String, required: true, index: true },
-  session_token: { type: String },
-  consent_token_id: { type: String },
-  granted_scopes: [{ type: String }],
-  contact_email: { type: String },
-  nation_of_operation: { type: String },
-  authenticated_at: { type: Date, default: Date.now },
-  last_login_at: { type: Date, default: Date.now },
-});
-
-export const AppUser = mongoose.models.AppUser || mongoose.model('AppUser', AppUserSchema);`
-};
-var INTEGRATION_GUIDE = {
-  title: "Log In with RMASIN Integration Guide",
-  version: "Schema 0300 \xB7 Protocol 2.0.0",
-  portal_url: "https://rmiasin.raltecalv.com",
-  steps: [
-    {
-      step: 1,
-      name: "Register Application in Developer Portal",
-      description: 'Visit the RMIASIN Developer Portal (https://rmiasin.raltecalv.com/apps), click "Register New Application", and obtain your App ID (e.g. RALTECALV-APP-01) and API Secret Key.',
-      notes: "Never select NATIVE tier unless building an enclave binary. Store your API Key securely in server environment variables."
-    },
-    {
-      step: 2,
-      name: "Install Official SDK",
-      description: "Add the @rmiasin/auth-sdk package to your project.",
-      command: "npm install @rmiasin/auth-sdk"
-    },
-    {
-      step: 3,
-      name: "Add Frontend Login Button or Hook",
-      description: "Import RmasinLoginButton or useRmasinAuth in your React, Next.js, or HTML frontend to launch the sovereign consent authorization window.",
-      example: `<RmasinLoginButton appId={process.env.VITE_RMASIN_APP_ID} brand="RALTECALV" onSuccess={(auth) => fetch('/api/auth/session', { method: 'POST', body: JSON.stringify({ consentTokenId: auth.token }) })} />`
-    },
-    {
-      step: 4,
-      name: "Verify Consent Token on Backend Server",
-      description: "In your backend server (Express, Next.js Route Handler, Fastify), verify the presented token with RmasinServer.verifyConsentToken(consentTokenId).",
-      example: `const verification = await rmasin.verifyConsentToken(consentTokenId); if (!verification.valid) throw new Error('Unauthorized');`
-    },
-    {
-      step: 5,
-      name: "Persist User in Your Private Application Database",
-      description: "Format credentials using rmasin.toAppDatabaseRecord(verification) and upsert into your app_users table. Never rely on RMIASIN to store your app user profiles.",
-      example: `const record = rmasin.toAppDatabaseRecord(verification); await db.app_users.upsert({ where: { rmiasin_identity_id: record.rmiasin_identity_id }, create: record, update: record });`
-    },
-    {
-      step: 6,
-      name: "Inspect Live Verification Events in Dashboard",
-      description: "Open your Developer App Dashboard (/apps) to view real-time authentication traffic, enclave roundtrip latency, and Crockford RSIDs streaming from verified logins."
-    }
-  ]
-};
-
-// src/node.ts
-var SDK_VERSION = "2.0.0";
+var SDK_VERSION = "5.0.1";
 var DEFAULT_PORTAL_URL = "https://rmiasin.raltecalv.com";
 var DEFAULT_API_URL = "https://axabpwxfvqsjpyvevaeg.supabase.co/functions/v1/extension-api";
-var RmasinServer = class {
-  config;
-  constructor(config) {
+var DEFAULT_TOKEN_CACHE_TTL_MS = 1e4;
+var MAX_TOKEN_CACHE_ENTRIES = 1e3;
+var RmasinServer = (_class = class {
+  
+  __init() {this.verificationCache = /* @__PURE__ */ new Map()}
+  constructor(config) {;_class.prototype.__init.call(this);
     if (!config.appId || !config.apiKey) {
       throw new Error("[RMASIN Server SDK] Both appId and apiKey are required for server verification.");
     }
-    const detectedBrand = config.brand ? config.brand : detectKeyBrand(config.apiKey) || detectAppIdBrand(config.appId);
-    const gateway = SOVEREIGN_GATEWAYS[detectedBrand] || SOVEREIGN_GATEWAYS.RALTECALV;
+    const keyBrand = _chunkZFOIKRT4cjs.detectKeyBrandOrNull.call(void 0, config.apiKey);
+    const appBrand = _chunkZFOIKRT4cjs.detectAppIdBrandOrNull.call(void 0, config.appId);
+    if (!config.brand && keyBrand && appBrand && keyBrand !== appBrand) {
+      throw new Error(
+        `[RMASIN Server SDK] Brand mismatch: API key prefix indicates ${keyBrand} while appId indicates ${appBrand}.`
+      );
+    }
+    const detectedBrand = _nullishCoalesce(_nullishCoalesce(_nullishCoalesce(config.brand, () => ( keyBrand)), () => ( appBrand)), () => ( "RALTECALV"));
+    const keyCheck = _chunkZFOIKRT4cjs.validateApiKeyFormat.call(void 0, config.apiKey, detectedBrand);
+    if (!keyCheck.valid) {
+      throw new Error(`[RMASIN Server SDK] ${keyCheck.error || "Invalid API key format."}`);
+    }
+    const gateway = _chunkZFOIKRT4cjs.SOVEREIGN_GATEWAYS[detectedBrand] || _chunkZFOIKRT4cjs.SOVEREIGN_GATEWAYS.RALTECALV;
     this.config = {
       appId: config.appId,
       apiKey: config.apiKey,
       brand: detectedBrand,
       portalUrl: (config.portalUrl || gateway.portalUrl).replace(/\/+$/, ""),
       apiUrl: (config.apiUrl || gateway.apiUrl).replace(/\/+$/, ""),
-      autoTelemetry: config.autoTelemetry ?? true
+      autoTelemetry: _nullishCoalesce(config.autoTelemetry, () => ( true)),
+      tokenCacheTtlMs: typeof config.tokenCacheTtlMs === "number" && config.tokenCacheTtlMs >= 0 ? config.tokenCacheTtlMs : DEFAULT_TOKEN_CACHE_TTL_MS
     };
   }
   /**
@@ -340,7 +61,13 @@ var RmasinServer = class {
    * Returns dedicated gateway configuration for the current brand
    */
   getBrandGateway() {
-    return SOVEREIGN_GATEWAYS[this.config.brand] || SOVEREIGN_GATEWAYS.RALTECALV;
+    return _chunkZFOIKRT4cjs.SOVEREIGN_GATEWAYS[this.config.brand] || _chunkZFOIKRT4cjs.SOVEREIGN_GATEWAYS.RALTECALV;
+  }
+  /**
+   * Clears in-memory verified token cache
+   */
+  clearTokenCache() {
+    this.verificationCache.clear();
   }
   /**
    * Helper to format verified token claims into a normalized record ready for insertion
@@ -372,12 +99,13 @@ var RmasinServer = class {
    */
   async recordTelemetryEvent(payload) {
     try {
-      const response = await fetch(this.config.apiUrl, {
+      const response = await _chunkZFOIKRT4cjs.fetchWithTimeout.call(void 0, this.config.apiUrl, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "x-rmiasin-app-id": this.config.appId,
-          "x-rmiasin-api-key": this.config.apiKey
+          "x-rmiasin-api-key": this.config.apiKey,
+          "x-rmiasin-sdk-version": SDK_VERSION
         },
         body: JSON.stringify({
           action: "record_event",
@@ -387,15 +115,17 @@ var RmasinServer = class {
           status: payload.status,
           rsid: payload.rsid,
           latency_ms: payload.latency_ms,
+          sdk_version: SDK_VERSION,
           metadata: {
             brand: this.config.brand,
-            source: "@rmiasin/auth-sdk/node",
+            source: `@rmiasin/auth-sdk/node@${SDK_VERSION}`,
+            sdk_version: SDK_VERSION,
             ...payload.metadata || {}
           }
         })
       });
       return response.ok;
-    } catch {
+    } catch (e) {
       return false;
     }
   }
@@ -404,86 +134,193 @@ var RmasinServer = class {
    */
   async getAppMetrics() {
     try {
-      const response = await fetch(this.config.apiUrl, {
+      const response = await _chunkZFOIKRT4cjs.fetchWithTimeout.call(void 0, this.config.apiUrl, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "x-rmiasin-app-id": this.config.appId,
-          "x-rmiasin-api-key": this.config.apiKey
+          "x-rmiasin-api-key": this.config.apiKey,
+          "x-rmiasin-sdk-version": SDK_VERSION
         },
         body: JSON.stringify({
           action: "get_metrics",
           app_id: this.config.appId,
-          api_key: this.config.apiKey
+          api_key: this.config.apiKey,
+          sdk_version: SDK_VERSION
         })
       });
       if (!response.ok) return null;
       const text = await response.text();
       try {
         return JSON.parse(text);
-      } catch {
+      } catch (e2) {
         return null;
       }
-    } catch {
+    } catch (e3) {
       return null;
     }
   }
   /**
-   * Verifies a client-presented consent token with the RMIASIN Extension API.
-   * Measures latency and automatically streams telemetry to the Developer App Dashboard.
+   * Exchanges an OAuth redirect authorization code (and optional PKCE code_verifier / state) on the backend.
    */
-  async verifyConsentToken(consentTokenId) {
-    if (!consentTokenId) {
-      return { valid: false, error: "consent_token_id is required" };
+  async exchangeAuthorizationCode(code, codeVerifier, redirectUri, state) {
+    if (!code || typeof code !== "string") {
+      return { valid: false, error: "Authorization code is required", error_code: "MISSING_CODE" };
     }
-    const start = Date.now();
     try {
-      const endpoint = this.config.apiUrl;
-      const response = await fetch(endpoint, {
+      const response = await _chunkZFOIKRT4cjs.fetchWithTimeout.call(void 0, this.config.apiUrl, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "x-rmiasin-app-id": this.config.appId,
-          "x-rmiasin-api-key": this.config.apiKey
+          "x-rmiasin-api-key": this.config.apiKey,
+          "x-rmiasin-sdk-version": SDK_VERSION
+        },
+        body: JSON.stringify({
+          action: "exchange_code",
+          app_id: this.config.appId,
+          api_key: this.config.apiKey,
+          brand: this.config.brand,
+          code,
+          consent_token_id: code,
+          code_verifier: codeVerifier,
+          state,
+          redirect_uri: redirectUri,
+          sdk_version: SDK_VERSION
+        })
+      });
+      const rawText = await response.text();
+      let data;
+      try {
+        data = JSON.parse(rawText);
+      } catch (e4) {
+        return {
+          valid: false,
+          error: `Invalid JSON response from exchange_code (${response.status})`,
+          error_code: "INVALID_GATEWAY_RESPONSE"
+        };
+      }
+      if (!response.ok || data.valid === false || typeof data.error === "string") {
+        return {
+          valid: false,
+          error: String(data.error || `Authorization code exchange failed (${response.status})`),
+          error_code: typeof data.error_code === "string" ? data.error_code : void 0
+        };
+      }
+      return {
+        valid: true,
+        ...data
+      };
+    } catch (err) {
+      return {
+        valid: false,
+        error: err instanceof Error ? err.message : "Network error exchanging authorization code",
+        error_code: "NETWORK_ERROR"
+      };
+    }
+  }
+  /**
+   * Verifies a client-presented consent token with the RMIASIN Extension API.
+   * Uses a bounded short-TTL in-memory cache keyed by SHA-256 hash of the token
+   * and fails closed on soft-error HTTP 200 payloads or expired timestamps.
+   */
+  async verifyConsentToken(consentTokenId) {
+    if (!consentTokenId || typeof consentTokenId !== "string") {
+      return { valid: false, error: "consent_token_id is required" };
+    }
+    const cacheKey = this.config.tokenCacheTtlMs > 0 ? _chunkZFOIKRT4cjs.sha256HexSync.call(void 0, `${this.config.appId}:${consentTokenId}`) : null;
+    if (cacheKey) {
+      const cached = this.verificationCache.get(cacheKey);
+      if (cached) {
+        if (Date.now() < cached.cacheExpiresAtMs && (cached.result.expires_at === void 0 || Date.now() < cached.result.expires_at)) {
+          return cached.result;
+        }
+        this.verificationCache.delete(cacheKey);
+      }
+    }
+    const start = Date.now();
+    try {
+      const endpoint = this.config.apiUrl;
+      const response = await _chunkZFOIKRT4cjs.fetchWithTimeout.call(void 0, endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-rmiasin-app-id": this.config.appId,
+          "x-rmiasin-api-key": this.config.apiKey,
+          "x-rmiasin-sdk-version": SDK_VERSION
         },
         body: JSON.stringify({
           action: "profile",
           app_id: this.config.appId,
           api_key: this.config.apiKey,
-          consent_token_id: consentTokenId
+          consent_token_id: consentTokenId,
+          sdk_version: SDK_VERSION
         })
       });
       const latencyMs = Date.now() - start;
       if (!response.ok) {
         const errText = await response.text();
+        let parsedErr = null;
+        try {
+          parsedErr = JSON.parse(errText);
+        } catch (e5) {
+          parsedErr = null;
+        }
+        const errMessage = parsedErr && typeof parsedErr.error === "string" ? parsedErr.error : `Verification failed (${response.status}): ${errText}`;
         if (this.config.autoTelemetry) {
           await this.recordTelemetryEvent({
             event: "FAILED_VALIDATION",
             status: "FAILED",
             latency_ms: latencyMs,
-            metadata: { error: errText, status_code: response.status }
+            metadata: { error: errMessage, status_code: response.status }
           }).catch(() => {
           });
         }
         return {
           valid: false,
           latency_ms: latencyMs,
-          error: `Verification failed (${response.status}): ${errText}`
+          error: errMessage,
+          error_code: parsedErr && typeof parsedErr.error_code === "string" ? parsedErr.error_code : void 0
         };
       }
       const rawText = await response.text();
       let data;
       try {
         data = JSON.parse(rawText);
-      } catch {
+      } catch (e6) {
         const snippet = rawText.replace(/<[^>]*>/g, "").trim().slice(0, 120);
         return {
           valid: false,
           latency_ms: latencyMs,
-          error: `Invalid response from verification gateway (${response.status}): ${snippet || "Expected JSON payload"}`
+          error: `Invalid response from verification gateway (${response.status}): ${snippet || "Expected JSON payload"}`,
+          error_code: "INVALID_GATEWAY_RESPONSE"
         };
       }
-      const prof = data.profile || {};
+      const expiresAtMs = _chunkZFOIKRT4cjs.normalizeEpochMs.call(void 0, data.expires_at);
+      const issuedAtMs = _chunkZFOIKRT4cjs.normalizeEpochMs.call(void 0, data.issued_at);
+      const isExpired = expiresAtMs !== null && Date.now() >= expiresAtMs;
+      if (data.valid === false || typeof data.error === "string" || typeof data.identity_id !== "string" || !data.identity_id || isExpired) {
+        const errMsg = isExpired ? "CONSENT_TOKEN_EXPIRED" : typeof data.error === "string" ? data.error : "Invalid or expired consent token payload";
+        if (this.config.autoTelemetry) {
+          await this.recordTelemetryEvent({
+            event: "FAILED_VALIDATION",
+            status: "FAILED",
+            latency_ms: latencyMs,
+            metadata: { error: errMsg, status_code: response.status, expired: isExpired }
+          }).catch(() => {
+          });
+        }
+        return {
+          valid: false,
+          expired: isExpired || void 0,
+          expires_at: _nullishCoalesce(expiresAtMs, () => ( void 0)),
+          issued_at: _nullishCoalesce(issuedAtMs, () => ( void 0)),
+          latency_ms: latencyMs,
+          error: errMsg,
+          error_code: isExpired ? "CONSENT_TOKEN_EXPIRED" : typeof data.error_code === "string" ? data.error_code : void 0
+        };
+      }
+      const prof = typeof data.profile === "object" && data.profile !== null ? data.profile : {};
       const rsid = String(prof.rsid_display || prof.rsid || data.identity_id || "");
       if (this.config.autoTelemetry) {
         await this.recordTelemetryEvent({
@@ -498,16 +335,34 @@ var RmasinServer = class {
         }).catch(() => {
         });
       }
-      return {
+      const verified = {
         valid: true,
-        identity_id: typeof data.identity_id === "string" ? data.identity_id : void 0,
+        identity_id: data.identity_id,
         app_id: this.config.appId,
         brand: this.config.brand,
-        scopes: Array.isArray(data.scopes) ? data.scopes : void 0,
-        profile: typeof data.profile === "object" && data.profile !== null ? data.profile : void 0,
+        scopes: Array.isArray(data.scopes) ? data.scopes : [],
+        profile: prof,
         citizen_profile: typeof data.citizen_profile === "object" && data.citizen_profile !== null ? data.citizen_profile : void 0,
+        issued_at: _nullishCoalesce(issuedAtMs, () => ( void 0)),
+        expires_at: _nullishCoalesce(expiresAtMs, () => ( void 0)),
+        expired: false,
         latency_ms: latencyMs
       };
+      if (cacheKey && this.config.tokenCacheTtlMs > 0) {
+        if (this.verificationCache.size >= MAX_TOKEN_CACHE_ENTRIES) {
+          const oldestKey = this.verificationCache.keys().next().value;
+          if (oldestKey) this.verificationCache.delete(oldestKey);
+        }
+        const remainingMs = expiresAtMs !== null ? Math.max(0, expiresAtMs - Date.now()) : this.config.tokenCacheTtlMs;
+        const effectiveTtl = Math.min(this.config.tokenCacheTtlMs, remainingMs);
+        if (effectiveTtl > 0) {
+          this.verificationCache.set(cacheKey, {
+            result: verified,
+            cacheExpiresAtMs: Date.now() + effectiveTtl
+          });
+        }
+      }
+      return verified;
     } catch (err) {
       const latencyMs = Date.now() - start;
       const errorMsg = err instanceof Error ? err.message : "Network error verifying RMASIN token";
@@ -533,16 +388,19 @@ var RmasinServer = class {
   async verifyRsid(rsid) {
     try {
       const endpoint = this.config.apiUrl;
-      const response = await fetch(endpoint, {
+      const response = await _chunkZFOIKRT4cjs.fetchWithTimeout.call(void 0, endpoint, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "verify", rsid })
+        headers: {
+          "Content-Type": "application/json",
+          "x-rmiasin-sdk-version": SDK_VERSION
+        },
+        body: JSON.stringify({ action: "verify", rsid, sdk_version: SDK_VERSION })
       });
       const body = await response.text();
       let data;
       try {
         data = JSON.parse(body);
-      } catch {
+      } catch (e7) {
         const contentType = response.headers.get("content-type") || "unknown content type";
         return {
           validFormat: false,
@@ -571,105 +429,80 @@ var RmasinServer = class {
     }
   }
   /**
-   * Verifies live connection to the sovereign enclave gateway and database using the server API Key.
-   * Confirms API key validity, app status, and database connectivity.
+   * Verifies live connection and partner API credentials against the sovereign enclave gateway.
+   * Fails closed if gateway verification fails or returns non-JSON.
    */
   async verifyConnection() {
     const startTime = Date.now();
     const endpoint = this.config.apiUrl;
     try {
-      const response = await fetch(endpoint, {
+      const response = await _chunkZFOIKRT4cjs.fetchWithTimeout.call(void 0, endpoint, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "x-rmiasin-app-id": this.config.appId,
-          "x-rmiasin-api-key": this.config.apiKey
+          "x-rmiasin-api-key": this.config.apiKey,
+          "x-rmiasin-sdk-version": SDK_VERSION
         },
         body: JSON.stringify({
           action: "verify_connection",
           app_id: this.config.appId,
           api_key: this.config.apiKey,
-          brand: this.config.brand
+          brand: this.config.brand,
+          sdk_version: SDK_VERSION
         })
       });
       const latencyMs = Date.now() - startTime;
       const text = await response.text();
+      let parsed;
       try {
-        const parsed = JSON.parse(text);
-        if (response.ok && parsed && typeof parsed === "object") {
-          return {
-            connected: true,
-            status: parsed.status || "OPERATIONAL",
-            brand: parsed.brand || this.config.brand,
-            app_id: String(parsed.app_id || this.config.appId),
-            app_name: parsed.app_name ? String(parsed.app_name) : void 0,
-            connection_tier: parsed.connection_tier ? String(parsed.connection_tier) : void 0,
-            review_status: parsed.review_status ? String(parsed.review_status) : void 0,
-            database_connected: Boolean(parsed.database_connected ?? true),
-            key_valid: Boolean(parsed.key_valid ?? true),
-            key_brand: parsed.key_brand,
-            key_prefix: parsed.key_prefix,
-            enclave_status: parsed.enclave_status || "ONLINE",
-            requested_scopes: Array.isArray(parsed.requested_scopes) ? parsed.requested_scopes : void 0,
-            server_timestamp: parsed.server_timestamp || (/* @__PURE__ */ new Date()).toISOString(),
-            latency_ms: latencyMs,
-            gateway_url: endpoint
-          };
-        }
-        if (!response.ok) {
-          return {
-            connected: false,
-            status: "FAILED",
-            brand: this.config.brand,
-            app_id: this.config.appId,
-            database_connected: false,
-            key_valid: false,
-            latency_ms: latencyMs,
-            gateway_url: endpoint,
-            error: String(parsed.error || `HTTP ${response.status}: Server verification rejected`)
-          };
-        }
-      } catch {
+        parsed = JSON.parse(text);
+      } catch (e8) {
+        return {
+          connected: false,
+          status: "FAILED",
+          brand: this.config.brand,
+          app_id: this.config.appId,
+          database_connected: false,
+          key_valid: false,
+          latency_ms: latencyMs,
+          gateway_url: endpoint,
+          error: `Gateway returned non-JSON response (HTTP ${response.status})`,
+          error_code: "INVALID_GATEWAY_RESPONSE"
+        };
       }
-      const restUrl = "https://axabpwxfvqsjpyvevaeg.supabase.co/rest/v1/registered_apps_public?or=(app_id.eq." + encodeURIComponent(this.config.appId) + ",id.eq." + encodeURIComponent(this.config.appId) + ")&select=*";
-      const dbRes = await fetch(restUrl, {
-        headers: {
-          apikey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF4YWJwd3hmdnFzanB5dmV2YWVnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTAxMDUxNDQsImV4cCI6MjEwNTY4MTE0NH0.GkaTcTRbm59N6NNyry0K6GhAI3wGr69QkLpoZzR1opM"
-        }
-      });
-      const dbLatency = Date.now() - startTime;
-      if (dbRes.ok) {
-        const rows = await dbRes.json();
-        if (Array.isArray(rows) && rows.length > 0) {
-          const app = rows[0];
-          return {
-            connected: true,
-            status: "OPERATIONAL",
-            brand: app.brand || this.config.brand,
-            app_id: String(app.app_id || this.config.appId),
-            app_name: String(app.app_name || "Sovereign Application"),
-            connection_tier: String(app.connection_tier || "VERIFIED_PARTNER"),
-            review_status: String(app.review_status || "APPROVED"),
-            database_connected: true,
-            key_valid: true,
-            enclave_status: "ONLINE",
-            requested_scopes: Array.isArray(app.requested_scopes) ? app.requested_scopes : void 0,
-            server_timestamp: (/* @__PURE__ */ new Date()).toISOString(),
-            latency_ms: dbLatency,
-            gateway_url: endpoint
-          };
-        }
+      if (!response.ok || parsed.connected === false || parsed.key_valid === false) {
+        return {
+          connected: false,
+          status: "FAILED",
+          brand: parsed.brand || this.config.brand,
+          app_id: String(parsed.app_id || this.config.appId),
+          review_status: typeof parsed.review_status === "string" ? parsed.review_status : void 0,
+          database_connected: false,
+          key_valid: false,
+          latency_ms: latencyMs,
+          gateway_url: endpoint,
+          error: String(parsed.error || `HTTP ${response.status}: Server verification rejected`),
+          error_code: typeof parsed.error_code === "string" ? parsed.error_code : void 0
+        };
       }
       return {
-        connected: false,
-        status: "FAILED",
-        brand: this.config.brand,
-        app_id: this.config.appId,
-        database_connected: false,
-        key_valid: false,
-        latency_ms: Date.now() - startTime,
-        gateway_url: endpoint,
-        error: "Application not found in database"
+        connected: Boolean(_nullishCoalesce(parsed.connected, () => ( true))),
+        status: String(parsed.status || "OPERATIONAL"),
+        brand: parsed.brand || this.config.brand,
+        app_id: String(parsed.app_id || this.config.appId),
+        app_name: parsed.app_name ? String(parsed.app_name) : void 0,
+        connection_tier: parsed.connection_tier ? String(parsed.connection_tier) : void 0,
+        review_status: parsed.review_status ? String(parsed.review_status) : void 0,
+        database_connected: Boolean(_nullishCoalesce(parsed.database_connected, () => ( true))),
+        key_valid: Boolean(_nullishCoalesce(parsed.key_valid, () => ( true))),
+        key_brand: parsed.key_brand,
+        key_prefix: typeof parsed.key_prefix === "string" ? parsed.key_prefix : void 0,
+        enclave_status: typeof parsed.enclave_status === "string" ? parsed.enclave_status : "ONLINE",
+        requested_scopes: Array.isArray(parsed.requested_scopes) ? parsed.requested_scopes : void 0,
+        server_timestamp: typeof parsed.server_timestamp === "string" ? parsed.server_timestamp : (/* @__PURE__ */ new Date()).toISOString(),
+        latency_ms: latencyMs,
+        gateway_url: endpoint
       };
     } catch (err) {
       return {
@@ -681,7 +514,8 @@ var RmasinServer = class {
         key_valid: false,
         latency_ms: Date.now() - startTime,
         gateway_url: endpoint,
-        error: err instanceof Error ? err.message : "Network error verifying connection"
+        error: err instanceof Error ? err.message : "Network error verifying connection",
+        error_code: "NETWORK_ERROR"
       };
     }
   }
@@ -690,50 +524,63 @@ var RmasinServer = class {
    */
   middleware(requiredScopes) {
     return async (req, res, next) => {
-      const authHeader = req.headers.authorization;
-      if (!authHeader || !authHeader.startsWith("Bearer ")) {
-        return res.status(401).json({ error: "Missing or malformed Authorization header with Bearer token" });
-      }
-      const token = authHeader.substring(7).trim();
-      const verification = await this.verifyConsentToken(token);
-      if (!verification.valid) {
-        return res.status(401).json({ error: verification.error || "Invalid RMASIN token" });
-      }
-      if (requiredScopes && requiredScopes.length > 0) {
-        const hasAllScopes = requiredScopes.every((scope) => verification.scopes?.includes(scope));
-        if (!hasAllScopes) {
-          return res.status(403).json({
-            error: "Forbidden: Insufficient RMASIN token scopes",
-            required: requiredScopes,
-            granted: verification.scopes
+      try {
+        const authHeader = _optionalChain([req, 'optionalAccess', _ => _.headers, 'optionalAccess', _2 => _2.authorization]);
+        if (typeof authHeader !== "string" || !authHeader.startsWith("Bearer ")) {
+          return res.status(401).json({ error: "Missing or malformed Authorization header with Bearer token" });
+        }
+        const token = authHeader.substring(7).trim();
+        const verification = await this.verifyConsentToken(token);
+        if (!verification.valid) {
+          return res.status(401).json({
+            error: verification.error || "Invalid RMASIN token",
+            error_code: verification.error_code
           });
         }
+        if (requiredScopes && requiredScopes.length > 0) {
+          const granted = verification.scopes || [];
+          const hasAllScopes = requiredScopes.every((scope) => granted.includes(scope));
+          if (!hasAllScopes) {
+            return res.status(403).json({
+              error: "Forbidden: Insufficient RMASIN token scopes",
+              required: requiredScopes,
+              granted
+            });
+          }
+        }
+        req.rmasinUser = {
+          identity_id: verification.identity_id,
+          app_id: verification.app_id || this.config.appId,
+          brand: verification.brand || this.config.brand,
+          scopes: verification.scopes || [],
+          profile: verification.profile,
+          citizen_profile: verification.citizen_profile,
+          expires_at: verification.expires_at,
+          latency_ms: verification.latency_ms
+        };
+        return next();
+      } catch (err) {
+        return next(err);
       }
-      req.rmasinUser = {
-        identity_id: verification.identity_id,
-        app_id: verification.app_id,
-        brand: verification.brand,
-        scopes: verification.scopes,
-        profile: verification.profile,
-        citizen_profile: verification.citizen_profile,
-        latency_ms: verification.latency_ms
-      };
-      next();
     };
   }
-};
-// Annotate the CommonJS export names for ESM import in node:
-0 && (module.exports = {
-  DATABASE_SCHEMAS,
-  DEFAULT_API_URL,
-  DEFAULT_PORTAL_URL,
-  INTEGRATION_GUIDE,
-  RmasinServer,
-  SDK_VERSION,
-  SOVEREIGN_GATEWAYS,
-  detectAppIdBrand,
-  detectKeyBrand,
-  prepareForAppDatabase,
-  validateApiKeyFormat
-});
+}, _class);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+exports.DATABASE_SCHEMAS = _chunkZFOIKRT4cjs.DATABASE_SCHEMAS; exports.DEFAULT_API_URL = DEFAULT_API_URL; exports.DEFAULT_PORTAL_URL = DEFAULT_PORTAL_URL; exports.INTEGRATION_GUIDE = _chunkZFOIKRT4cjs.INTEGRATION_GUIDE; exports.RmasinServer = RmasinServer; exports.SDK_VERSION = SDK_VERSION; exports.SOVEREIGN_GATEWAYS = _chunkZFOIKRT4cjs.SOVEREIGN_GATEWAYS; exports.detectAppIdBrand = _chunkZFOIKRT4cjs.detectAppIdBrand; exports.detectAppIdBrandOrNull = _chunkZFOIKRT4cjs.detectAppIdBrandOrNull; exports.detectKeyBrand = _chunkZFOIKRT4cjs.detectKeyBrand; exports.detectKeyBrandOrNull = _chunkZFOIKRT4cjs.detectKeyBrandOrNull; exports.normalizeEpochMs = _chunkZFOIKRT4cjs.normalizeEpochMs; exports.prepareForAppDatabase = _chunkZFOIKRT4cjs.prepareForAppDatabase; exports.resolveSessionExpiresAtMs = _chunkZFOIKRT4cjs.resolveSessionExpiresAtMs; exports.validateApiKeyFormat = _chunkZFOIKRT4cjs.validateApiKeyFormat; exports.validateRsidFormat = _chunkZFOIKRT4cjs.validateRsidFormat;
 //# sourceMappingURL=node.cjs.map

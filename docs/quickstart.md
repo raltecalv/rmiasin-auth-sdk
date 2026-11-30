@@ -1,4 +1,4 @@
-# Quickstart
+# Quickstart (`@rmiasin/auth-sdk` v5.0.1)
 
 Add “Log in with RMASIN” to an application using the official TypeScript SDK.
 
@@ -33,11 +33,11 @@ Use the public environment-variable prefix for your framework (for example `NEXT
 
 ## 4. Request consent in the browser
 
-Use [`RmasinLoginButton`](react.md) or `RmasinClient` to start the consent flow. Send the returned consent token reference to your backend over HTTPS.
+Use [`RmasinLoginButton`](react.md), `useRmasinAuth`, or `RmasinClient` to start the consent flow (using strict origin checks and RFC 7636 `S256` PKCE). Send the returned `consent_token_id` to your backend over HTTPS.
 
 ## 5. Verify the grant on your server
 
-Use [`RmasinServer`](node.md) to verify the consent token before relying on identity claims or granting access.
+Use [`RmasinServer`](node.md) (`verifyConsentToken` or `exchangeAuthorizationCode`) to verify the consent token before relying on identity claims or granting access.
 
 ## 6. Store your app’s own user record
 

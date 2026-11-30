@@ -1,7 +1,8 @@
 /**
  * @rmiasin/auth-sdk/node — Node.js & Server-Side Verification Helper
  * Used by backend servers, APIs, and microservices to verify RMASIN consent tokens,
- * record cryptographic telemetry, and retrieve sovereign identity claims.
+ * exchange redirect authorization codes, record cryptographic telemetry, and retrieve
+ * sovereign identity claims.
  *
  * ⚠️ PROTOCOL INVARIANT & SECURITY ENFORCEMENT:
  * The RmasinServer SDK can ONLY verify tokens, authenticate users, and validate RSIDs.
@@ -12,13 +13,13 @@
  * Upon verifying a token, your backend must store the returned credentials in YOUR own
  * database (PostgreSQL, Supabase, MySQL, MongoDB, SQLite).
  */
-import type { ConsentScope, SovereignBrand, TelemetryEventPayload, AppTelemetryMetrics, ConnectionVerificationResult, BrandGatewayConfig } from './index';
+import type { RmasinAuthResponse, ConsentScope, SovereignBrand, TelemetryEventPayload, AppTelemetryMetrics, ConnectionVerificationResult, BrandGatewayConfig } from './index';
 export interface RmasinServerConfig {
-    /** Registered Application ID (UUID or branded ID e.g. RALTECALV-APP-IDEAROT-5e8d) */
+    /** Registered Application ID (UUID or branded ID e.g. RALTECALV_APP_IDEAROT_5E8D) */
     appId: string;
     /** Partner API Key issued in the RMIASIN Extension Portal (e.g. raltecalv_live_..., rmiasin_live_..., celestial_live_...) */
     apiKey: string;
-    /** Sovereign Brand ecosystem ('RALTECALV' | 'RMIASIN' | 'CELESTIAL') - auto-detected from apiKey if omitted */
+    /** Sovereign Brand ecosystem ('RALTECALV' | 'RMIASIN' | 'CELESTIAL') - auto-detected from apiKey/appId if omitted */
     brand?: SovereignBrand;
     /** RMIASIN Portal Base URL */
     portalUrl?: string;
@@ -26,6 +27,8 @@ export interface RmasinServerConfig {
     apiUrl?: string;
     /** Automatically emit telemetry events to the Enclave Gateway on verification */
     autoTelemetry?: boolean;
+    /** Bounded in-memory cache TTL in ms for verified consent tokens (default: 10000ms; set 0 to disable) */
+    tokenCacheTtlMs?: number;
 }
 export interface VerifyTokenResult {
     valid: boolean;
@@ -35,14 +38,34 @@ export interface VerifyTokenResult {
     scopes?: ConsentScope[];
     profile?: Record<string, unknown>;
     citizen_profile?: Record<string, unknown>;
+    issued_at?: number;
+    expires_at?: number;
+    expired?: boolean;
     latency_ms?: number;
     error?: string;
+    error_code?: string;
 }
-export declare const SDK_VERSION = "2.0.0";
+export interface RmasinMiddlewareUser {
+    identity_id: string;
+    app_id: string;
+    brand: SovereignBrand;
+    scopes: ConsentScope[];
+    profile?: Record<string, unknown>;
+    citizen_profile?: Record<string, unknown>;
+    expires_at?: number;
+    latency_ms?: number;
+}
+export interface RmasinAuthenticatedRequest {
+    headers: Record<string, string | string[] | undefined>;
+    rmasinUser?: RmasinMiddlewareUser;
+    [key: string]: unknown;
+}
+export declare const SDK_VERSION = "5.0.1";
 export declare const DEFAULT_PORTAL_URL = "https://rmiasin.raltecalv.com";
 export declare const DEFAULT_API_URL = "https://axabpwxfvqsjpyvevaeg.supabase.co/functions/v1/extension-api";
 export declare class RmasinServer {
     private config;
+    private verificationCache;
     constructor(config: RmasinServerConfig);
     /**
      * Returns current configured Brand
@@ -52,6 +75,10 @@ export declare class RmasinServer {
      * Returns dedicated gateway configuration for the current brand
      */
     getBrandGateway(): BrandGatewayConfig;
+    /**
+     * Clears in-memory verified token cache
+     */
+    clearTokenCache(): void;
     /**
      * Helper to format verified token claims into a normalized record ready for insertion
      * into your application's private user database.
@@ -80,8 +107,17 @@ export declare class RmasinServer {
      */
     getAppMetrics(): Promise<AppTelemetryMetrics | null>;
     /**
+     * Exchanges an OAuth redirect authorization code (and optional PKCE code_verifier / state) on the backend.
+     */
+    exchangeAuthorizationCode(code: string, codeVerifier?: string, redirectUri?: string, state?: string): Promise<(Partial<RmasinAuthResponse> & {
+        valid: boolean;
+        error?: string;
+        error_code?: string;
+    })>;
+    /**
      * Verifies a client-presented consent token with the RMIASIN Extension API.
-     * Measures latency and automatically streams telemetry to the Developer App Dashboard.
+     * Uses a bounded short-TTL in-memory cache keyed by SHA-256 hash of the token
+     * and fails closed on soft-error HTTP 200 payloads or expired timestamps.
      */
     verifyConsentToken(consentTokenId: string): Promise<VerifyTokenResult>;
     /**
@@ -94,15 +130,15 @@ export declare class RmasinServer {
         error?: string;
     }>;
     /**
-     * Verifies live connection to the sovereign enclave gateway and database using the server API Key.
-     * Confirms API key validity, app status, and database connectivity.
+     * Verifies live connection and partner API credentials against the sovereign enclave gateway.
+     * Fails closed if gateway verification fails or returns non-JSON.
      */
     verifyConnection(): Promise<ConnectionVerificationResult>;
     /**
      * Express / Connect middleware for protecting backend endpoints
      */
-    middleware(requiredScopes?: ConsentScope[]): (req: any, res: any, next: any) => Promise<any>;
+    middleware(requiredScopes?: ConsentScope[]): (req: RmasinAuthenticatedRequest | any, res: any, next: any) => Promise<any>;
 }
-export { DATABASE_SCHEMAS, INTEGRATION_GUIDE, prepareForAppDatabase, SOVEREIGN_GATEWAYS, detectKeyBrand, detectAppIdBrand, validateApiKeyFormat, } from './index';
-export type { ConnectionVerificationResult, BrandGatewayConfig, SovereignApiKeyType } from './index';
+export { DATABASE_SCHEMAS, INTEGRATION_GUIDE, prepareForAppDatabase, normalizeEpochMs, resolveSessionExpiresAtMs, SOVEREIGN_GATEWAYS, detectKeyBrand, detectKeyBrandOrNull, detectAppIdBrand, detectAppIdBrandOrNull, validateApiKeyFormat, validateRsidFormat, } from './index';
+export type { ConnectionVerificationResult, BrandGatewayConfig, SovereignApiKeyType, SovereignBrand, ConsentScope, StandardConsentScope, RmasinAuthResponse, RmasinIdentityClaims, TelemetryEventPayload, AppTelemetryMetrics, } from './index';
 //# sourceMappingURL=node.d.ts.map

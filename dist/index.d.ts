@@ -14,9 +14,13 @@
  * (identity_id, rsid_display, trust_tier, session token) in their OWN separate database
  * (e.g. PostgreSQL, Supabase, MySQL, MongoDB, SQLite).
  */
-export declare const SDK_VERSION = "2.0.0";
-export declare const PROTOCOL_VERSION = "2.0.0";
+export declare const SDK_VERSION = "5.0.1";
+export declare const PROTOCOL_VERSION = "5.0.1";
 export declare const OFFICIAL_PORTAL_URL = "https://rmiasin.raltecalv.com";
+export declare const SESSION_CHANGED_EVENT = "rmiasin:session-changed";
+export declare const UUID_REGEX: RegExp;
+export declare function isUuidString(value: string): boolean;
+export declare function buildRegisteredAppsPublicRestFilter(appId: string): string;
 export type SovereignBrand = 'RALTECALV' | 'RMIASIN' | 'CELESTIAL';
 export type SovereignApiKeyType = 'RALTECALV_LIVE' | 'RMIASIN_LIVE' | 'CELESTIAL_LIVE' | 'RALTECALV_TEST' | 'RMIASIN_TEST' | 'CELESTIAL_TEST';
 /**
@@ -36,9 +40,17 @@ export interface BrandGatewayConfig {
 }
 export declare const SOVEREIGN_GATEWAYS: Record<SovereignBrand, BrandGatewayConfig>;
 /**
+ * Returns the Sovereign Brand matching a recognized API key prefix, or null if unrecognized.
+ */
+export declare function detectKeyBrandOrNull(apiKey: string): SovereignBrand | null;
+/**
  * Automatically detects the Sovereign Brand from an API Secret Key's prefix.
  */
 export declare function detectKeyBrand(apiKey: string): SovereignBrand;
+/**
+ * Returns the Sovereign Brand matching a recognized App ID prefix, or null if unrecognized.
+ */
+export declare function detectAppIdBrandOrNull(appId: string): SovereignBrand | null;
 /**
  * Automatically detects the Sovereign Brand from an App ID prefix.
  */
@@ -74,11 +86,12 @@ export interface ConnectionVerificationResult {
     latency_ms: number;
     gateway_url: string;
     error?: string;
+    error_code?: string;
 }
 export type StandardConsentScope = 'identity.rsid_only' | 'trust_tier.read' | 'geography.country_only' | 'contact.email_only' | 'citizen_profile.read' | 'rchain.address.derive' | 'telemetry.events.write' | 'enclave.proof.verify';
 export type ConsentScope = StandardConsentScope | string;
 export interface RmasinConfig {
-    /** Registered App ID (UUID or branded string e.g. RALTECALV-APP-IDEAROT-5e8d) */
+    /** Registered App ID (UUID or branded string e.g. RALTECALV_APP_IDEAROT_5E8D) */
     appId: string;
     /** Sovereign Brand ecosystem ('RALTECALV' | 'RMIASIN' | 'CELESTIAL') */
     brand?: SovereignBrand;
@@ -90,7 +103,7 @@ export interface RmasinConfig {
     redirectUri?: string;
     /** Default requested scopes */
     scopes?: ConsentScope[];
-    /** Storage key prefix for sessions */
+    /** Storage key prefix for sessions (defaults cleanly per appId) */
     storagePrefix?: string;
 }
 export interface RmasinIdentityClaims {
@@ -122,10 +135,10 @@ export interface RmasinIdentityClaims {
     expires_at: number;
 }
 export interface RmasinAuthResponse {
-    /** Sovereign Bearer authentication token */
+    /** Primary consent token identifier (alias matching backend verifyConsentToken) */
+    consent_token_id: string;
+    /** Sovereign Bearer / consent authentication token */
     token: string;
-    /** Unique reference ID of the active consent grant */
-    consent_token_id?: string;
     /** Cryptographic sovereign identity claims */
     identity: RmasinIdentityClaims;
     /** List of scopes granted by the user */
@@ -201,12 +214,6 @@ export interface AppTelemetryMetrics {
     }>;
     events?: Array<Record<string, unknown>>;
 }
-/**
- * Helper to prepare credentials fetched from RMASIN for persistence in your application's database.
- * The sovereign RMIASIN registry does not host your app's user records; you must save this payload
- * to your application's user table (e.g. db.users.upsert(...)).
- */
-export declare function prepareForAppDatabase(auth: RmasinAuthResponse): RmasinAppStoredUser;
 export interface LoginOptions {
     scopes?: ConsentScope[];
     redirectUri?: string;
@@ -216,41 +223,89 @@ export interface LoginOptions {
     popup?: boolean;
     popupWidth?: number;
     popupHeight?: number;
+    /** Timeout in milliseconds before rejecting unanswered popup login (default: 300000 ms) */
+    timeoutMs?: number;
 }
 export declare const DEFAULT_PORTAL_URL = "https://rmiasin.raltecalv.com";
 export declare const DEFAULT_API_URL = "https://axabpwxfvqsjpyvevaeg.supabase.co/functions/v1/extension-api";
+/**
+ * Pure TypeScript synchronous RFC 6234 SHA-256 digest helper so synchronous S256
+ * PKCE challenges never stall window.open() user-gesture call stacks.
+ */
+export declare function sha256BytesSync(data: Uint8Array): Uint8Array;
+export declare function sha256HexSync(input: string): string;
+export declare function toBase64Url(bytes: Uint8Array): string;
+/**
+ * Shared fetch wrapper enforcing a 10-second timeout so stalled gateways cannot hang routes.
+ */
+export declare function fetchWithTimeout(url: string, init?: RequestInit, timeoutMs?: number): Promise<Response>;
+/**
+ * Normalizes any numeric timestamp (Unix seconds or milliseconds, including 0) or ISO-8601 date string
+ * into epoch milliseconds. Returns null if unparseable or unset.
+ */
+export declare function normalizeEpochMs(raw: unknown): number | null;
+/**
+ * Resolves the authoritative expiration timestamp (epoch ms) for an RmasinAuthResponse,
+ * handling ms, Unix seconds, zero timestamps, ISO-8601 strings, and `expires_in` + `issued_at` fallbacks.
+ */
+export declare function resolveSessionExpiresAtMs(session: Partial<RmasinAuthResponse> | null | undefined): number | null;
+/**
+ * Helper to prepare credentials fetched from RMASIN for persistence in your application's database.
+ * The sovereign RMIASIN registry does not host your app's user records; you must save this payload
+ * to your application's user table (e.g. db.users.upsert(...)).
+ */
+export declare function prepareForAppDatabase(auth: RmasinAuthResponse): RmasinAppStoredUser;
 export declare class RmasinClient {
     private config;
     constructor(config: RmasinConfig);
-    /**
-     * Returns the dedicated gateway configuration for the current brand
-     */
     getBrandGateway(): BrandGatewayConfig;
-    /**
-     * Returns current configured Brand
-     */
     getBrand(): SovereignBrand;
-    /**
-     * Returns current configured App ID
-     */
     getAppId(): string;
+    getStoragePrefix(): string;
     /**
-     * Generates a cryptographic state and PKCE verifier for secure OAuth flow
+     * Generates a cryptographic PKCE verifier and RFC 7636 S256 challenge synchronously.
      */
     generatePkcePair(): {
         verifier: string;
         challenge: string;
     };
     /**
-     * Constructs the Sovereign Authentication URL for RMASIN
+     * Asynchronous PKCE pair generator using Web Crypto crypto.subtle.digest('SHA-256').
+     */
+    generatePkcePairAsync(): Promise<{
+        verifier: string;
+        challenge: string;
+    }>;
+    /**
+     * Generates cryptographically random OAuth state using Web Crypto.
+     */
+    generateState(): string;
+    /**
+     * Constructs the Sovereign Authentication URL for RMASIN with S256 PKCE challenge.
      */
     getAuthUrl(options?: LoginOptions): {
         url: string;
         state: string;
         verifier: string;
+        challenge: string;
     };
     /**
-     * Initiate "Log In with RMASIN" via a secure browser popup window
+     * Async variant using Web Crypto subtle.digest for PKCE challenge derivation.
+     */
+    getAuthUrlAsync(options?: LoginOptions): Promise<{
+        url: string;
+        state: string;
+        verifier: string;
+        challenge: string;
+    }>;
+    /**
+     * Registers the S256 PKCE challenge with the enclave gateway so server-side code exchange can verify it.
+     */
+    registerPkceChallenge(state: string, challenge: string, redirectUri?: string): Promise<boolean>;
+    /**
+     * Initiate "Log In with RMASIN" via a secure browser popup window.
+     * Enforces strict portal origin checks, mandatory OAuth state equality,
+     * complete listener cleanup, and configurable timeout protection.
      */
     loginWithPopup(options?: LoginOptions): Promise<RmasinAuthResponse>;
     /**
@@ -258,64 +313,87 @@ export declare class RmasinClient {
      */
     loginWithRedirect(options?: LoginOptions): void;
     /**
-     * Parse code and state from redirect URL callback
+     * Synchronously inspects URL query parameters from an OAuth redirect without mutating storage.
      */
-    handleRedirectCallback(): {
+    parseRedirectParams(): {
         code: string | null;
+        token: string | null;
+        consent_token_id: string | null;
         state: string | null;
         error: string | null;
+        rsid: string | null;
+        scopes: string[];
+        app_id: string | null;
+        brand: string | null;
     };
     /**
-     * Emits a telemetry or verification event directly to the app dashboard stream
+     * Exchanges a redirect authorization code (and PKCE verifier) for an active RmasinAuthResponse
+     * via the Sovereign Extension API, then persists the session.
+     */
+    exchangeCodeForSession(code: string, codeVerifier?: string, state?: string): Promise<RmasinAuthResponse>;
+    /**
+     * Validates redirect OAuth state strictly (clearing one-time sessionStorage state & verifier),
+     * checks error params, exchanges the authorization code for a session, cleans sensitive query
+     * params from the browser URL, and returns the authenticated RmasinAuthResponse (or null if no callback).
+     */
+    handleRedirectCallback(): Promise<RmasinAuthResponse | null>;
+    /**
+     * Emits a telemetry event directly to the app dashboard stream
      */
     recordEvent(event: TelemetryEventPayload): Promise<boolean>;
     /**
-     * Fetches real-time telemetry metrics for this registered application directly from the database
+     * Look up Crockford Base32 RSID format and registry presence (public non-PII check)
+     */
+    verifyRsid(rsid: string): Promise<{
+        validFormat: boolean;
+        found: boolean;
+        rsidDisplay?: string;
+        error?: string;
+    }>;
+    /**
+     * Fetches real-time public telemetry metrics for this registered application
      */
     getMetrics(): Promise<AppTelemetryMetrics | null>;
     /**
-     * Verifies live connection to the sovereign enclave gateway and database.
-     * Tests API key validity, database connectivity, and registered app status.
+     * Verifies public application reachability from browser code without handling API secrets.
+     * For server API key validation, always use RmasinServer.verifyConnection() on your backend.
      */
-    verifyConnection(apiKey?: string): Promise<ConnectionVerificationResult>;
+    verifyConnection(): Promise<ConnectionVerificationResult>;
+    private normalizeAuthResponse;
+    private emitSessionChanged;
     /**
-     * Save session to localStorage
+     * Normalize timestamps and persist active session safely in storage.
      */
     saveSession(response: RmasinAuthResponse): void;
     /**
-     * Get active authenticated session if present and not expired
+     * Get active authenticated session if present and unexpired (handling ms, seconds, ISO strings, and boundary equality).
      */
     getSession(): RmasinAuthResponse | null;
     /**
-     * Clear local session
+     * Returns true if no valid unexpired session is active.
+     */
+    isTokenExpired(): boolean;
+    /**
+     * Returns milliseconds remaining until current session token expiration, or null if no active session/TTL.
+     */
+    getRemainingTtlMs(): number | null;
+    /**
+     * Clear local session and one-time redirect state.
      */
     logout(): void;
 }
 /**
- * Universal RSID validator helper (Crockford Base32 16-character format)
+ * Universal RSID validator supporting recognized institutional/civil prefixes
+ * (RAI0, RAC1, RAL, RMI, CEL) and 16-character Crockford Base32 bodies.
  */
 export declare function validateRsidFormat(rsid: string): boolean;
 /**
  * Authoritative Application Database Schemas for persisting authenticated RMIASIN users.
- * The RMIASIN sovereign network enforces strict application database separation:
- * applications must store citizen credentials in their OWN private database.
  */
 export declare const DATABASE_SCHEMAS: {
-    /**
-     * PostgreSQL / Supabase SQL Table Definition
-     */
     postgres: string;
-    /**
-     * Prisma ORM Model Definition (schema.prisma)
-     */
     prisma: string;
-    /**
-     * Drizzle ORM Schema Definition (TypeScript)
-     */
     drizzle: string;
-    /**
-     * Mongoose / MongoDB Schema Definition
-     */
     mongodb: string;
 };
 /**

@@ -8,7 +8,7 @@ export default defineConfig({
   },
   format: ['esm', 'cjs'],
   dts: false,
-  splitting: false,
+  splitting: true,
   sourcemap: true,
   clean: true,
   external: ['react', 'react-dom'],

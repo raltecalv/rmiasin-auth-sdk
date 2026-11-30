@@ -1,5 +1,5 @@
 import React from 'react';
-import { RmasinClient, type RmasinConfig, type RmasinAuthResponse, type LoginOptions, type ConsentScope, type SovereignBrand, type TelemetryEventPayload, type AppTelemetryMetrics, type ConnectionVerificationResult } from './index';
+import { RmasinClient, SDK_VERSION, SESSION_CHANGED_EVENT, resolveSessionExpiresAtMs, validateRsidFormat, SOVEREIGN_GATEWAYS, DATABASE_SCHEMAS, INTEGRATION_GUIDE, prepareForAppDatabase, type RmasinConfig, type RmasinAuthResponse, type RmasinIdentityClaims, type RmasinAppStoredUser, type LoginOptions, type ConsentScope, type StandardConsentScope, type SovereignBrand, type SovereignApiKeyType, type BrandGatewayConfig, type TelemetryEventPayload, type AppTelemetryMetrics, type ConnectionVerificationResult } from './index';
 export interface UseRmasinAuthOptions extends RmasinConfig {
 }
 export interface UseRmasinAuthReturn {
@@ -13,16 +13,32 @@ export interface UseRmasinAuthReturn {
     loginWithPopup: (options?: LoginOptions) => Promise<RmasinAuthResponse>;
     loginWithRedirect: (options?: LoginOptions) => void;
     logout: () => void;
-    verifyConnection: (apiKey?: string) => Promise<ConnectionVerificationResult>;
+    verifyConnection: () => Promise<ConnectionVerificationResult>;
+    verifyRsid: (rsid: string) => Promise<{
+        validFormat: boolean;
+        found: boolean;
+        rsidDisplay?: string;
+        error?: string;
+    }>;
     recordTelemetryEvent: (payload: TelemetryEventPayload) => Promise<boolean>;
     getMetrics: () => Promise<AppTelemetryMetrics | null>;
 }
-export declare function useRmasinAuth(config: UseRmasinAuthOptions): UseRmasinAuthReturn;
+export interface RmasinAuthProviderProps extends UseRmasinAuthOptions {
+    children: React.ReactNode;
+}
+/**
+ * Optional React context provider that shares authenticated RMASIN session state
+ * across all nested components (`useRmasinAuth` and `<RmasinLoginButton />`).
+ */
+export declare const RmasinAuthProvider: React.FC<RmasinAuthProviderProps>;
+export declare function useRmasinAuth(config?: UseRmasinAuthOptions): UseRmasinAuthReturn;
 export interface RmasinLoginButtonProps {
     appId: string;
     brand?: SovereignBrand;
     portalUrl?: string;
     apiUrl?: string;
+    redirectUri?: string;
+    storagePrefix?: string;
     scopes?: ConsentScope[];
     onSuccess?: (auth: RmasinAuthResponse) => void;
     onError?: (error: Error) => void;
@@ -34,5 +50,6 @@ export interface RmasinLoginButtonProps {
     showIcon?: boolean;
 }
 export declare const RmasinLoginButton: React.FC<RmasinLoginButtonProps>;
-export { DATABASE_SCHEMAS, INTEGRATION_GUIDE, prepareForAppDatabase } from './index';
+export { RmasinClient, SDK_VERSION, SOVEREIGN_GATEWAYS, DATABASE_SCHEMAS, INTEGRATION_GUIDE, prepareForAppDatabase, validateRsidFormat, resolveSessionExpiresAtMs, SESSION_CHANGED_EVENT, };
+export type { RmasinConfig, RmasinAuthResponse, RmasinIdentityClaims, RmasinAppStoredUser, LoginOptions, ConsentScope, StandardConsentScope, SovereignBrand, SovereignApiKeyType, BrandGatewayConfig, TelemetryEventPayload, AppTelemetryMetrics, ConnectionVerificationResult, };
 //# sourceMappingURL=react.d.ts.map

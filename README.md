@@ -2,9 +2,9 @@
 
 Official TypeScript & Universal SDK for **"Log In with RMASIN"** — Sovereign Identity Single Sign-On (SSO), cryptographic consent token exchange, real-time telemetry streaming, and application database persistence.
 
-Operates on **RMIASIN Schema 0300 · Protocol 2.0.0** and cryptographic Crockford Base32 Sovereign Identity IDs (RSID), issued under the authority of the **Raltécalv Sovereign Foundation**.
+Operates on **RMIASIN Schema 0300 · Protocol 5.0.1** and cryptographic Crockford Base32 Sovereign Identity IDs (RSID), issued under the authority of the **Raltécalv Sovereign Foundation**.
 
-[![npm version](https://img.shields.io/badge/npm-v2.0.0-emerald.svg)](https://www.npmjs.com/package/@rmiasin/auth-sdk)
+[![npm version](https://img.shields.io/badge/npm-v5.0.1-emerald.svg)](https://www.npmjs.com/package/@rmiasin/auth-sdk)
 [![TypeScript](https://img.shields.io/badge/TypeScript-Ready-blue.svg)](https://www.typescriptlang.org/)
 [![Dual ESM/CJS](https://img.shields.io/badge/Module-Dual%20ESM%2FCJS-green.svg)](https://nodejs.org/)
 [![License](https://img.shields.io/badge/License-Apache--2.0-orange.svg)](LICENSE)
@@ -44,9 +44,17 @@ Operates on **RMIASIN Schema 0300 · Protocol 2.0.0** and cryptographic Crockfor
 "Log In with RMASIN" eliminates passwords, credential stuffing, and insecure social logins by utilizing cryptographically verifiable Crockford Base32 Sovereign Identity IDs (RSID).
 
 - **Zero Passwords**: Users authenticate via sovereign enclave credentials or hardware-attested devices.
-- **Granular OAuth Consent**: Applications request strictly scoped permissions (e.g., `identity.rsid_only`, `trust_tier.read`).
-- **Enclave Cryptography**: Tokens are issued and validated against the sovereign foundation enclave at `https://rmiasin.raltecalv.com`.
-- **Automatic Telemetry**: Live verification events stream directly to your Developer App Dashboard.
+- **Granular OAuth Consent**: Applications request strictly scoped permissions (`identity.rsid_only`, `trust_tier.read`, etc.) with strict CSRF state & RFC 7636 S256 PKCE enforcement.
+- **Enclave Cryptography**: Tokens are issued and validated against the sovereign foundation enclave at `https://rmiasin.raltecalv.com` with institutional Crockford Base32 RSID validation (`RAI0`, `RAC1`, `RAL`, `RMI`, `CEL`).
+- **Automatic Telemetry & Resilient Sessions**: Live verification events stream directly to your Developer App Dashboard, while React sessions sync across tabs, auto-expire via timers, and run redirect callbacks automatically.
+
+### ✨ Highlights in v5.0.1
+- **Negative `expires_in` & Unprovided Callback Route Fixes (v5.0.1)**: `resolveSessionExpiresAtMs()` now computes `issued_at + expires_in * 1000` for negative `expires_in` values (without `identity.expires_at`), so already-expired sessions written directly to storage are rejected cleanly by `getSession()`. `RmasinClient.handleRedirectCallback()` and `useRmasinAuth` also coalesce in-flight/settled redirect callbacks by `(storagePrefix, search)` so mounting `useRmasinAuth()` alongside `<RmasinLoginButton>` on a callback route without `<RmasinAuthProvider>` never double-consumes `sessionStorage` state or triggers a spurious CSRF mismatch.
+- **End-to-End Supabase SQL Gateway & PKCE RPC Integration**: Paired with `33_sdk_v5_gateway_and_pkce_rpc.sql`, the enclave executes UUID-safe app resolution (`resolve_registered_app_record`), SHA-256 API key hash validation (`verify_registered_app_api_key`), server-side RFC 7636 `S256` PKCE verification (`sdk_pkce_challenges` + `sdk_register_pkce_challenge` + `sdk_exchange_code`), consent verification (`sdk_verify_consent_token`), RSID presence lookup (`sdk_verify_rsid`), and telemetry integrity metrics natively inside PostgreSQL.
+- **Full Branded App ID & UUID Compatibility**: `RmasinClient.verifyConnection()` (with public gateway fallback), `getMetrics()`, and enclave actions (`verify_connection`, `exchange_code`, `profile`) accept branded IDs (`RALTECALV_APP_...`), client IDs, and UUIDs identically with zero `22P02` PostgreSQL errors.
+- **Strictly Fail-Closed Redirect & Profile Verification**: `handleRedirectCallback()` always verifies and exchanges authorization codes with the enclave (forwarding OAuth `state` and PKCE `code_verifier`), never synthesizes unverified local sessions, and `verifyConsentToken()` returns full `rsid_display`, `rsid_canonical`, and `identity_class` claims.
+- **Exact Zero-Timestamp Handling & Complete Consent Scopes**: `normalizeEpochMs(0)`, `resolveSessionExpiresAtMs()`, and `prepareForAppDatabase()` treat `0` TTLs accurately (`??`), while all 8 `StandardConsentScope` entries are seeded and validated in PostgreSQL.
+- **React Provider, Hook & Button Parity**: `<RmasinLoginButton>` supports `storagePrefix`, `<RmasinAuthProvider>` / `useRmasinAuth` expose `verifyRsid`, and sessions synchronize cleanly across browser tabs.
 
 ---
 
@@ -160,7 +168,7 @@ export function LoginPage() {
       <p>Zero passwords · Sovereign Identity Verified</p>
 
       <RmasinLoginButton
-        appId={process.env.VITE_RMASIN_APP_ID || 'RALTECALV_APP_ACME_5E8D'}
+        appId={import.meta.env.VITE_RMASIN_APP_ID || 'RALTECALV_APP_ACME_5E8D'}
         brand="RALTECALV" // 'RALTECALV' | 'RMIASIN' | 'CELESTIAL'
         theme="raltecalv-gold" // 'sovereign-dark' | 'raltecalv-gold' | 'terracotta' | 'verdigris' | 'celestial-blue' | 'minimal-light'
         size="md" // 'sm' | 'md' | 'lg'
@@ -168,9 +176,9 @@ export function LoginPage() {
         scopes={['identity.rsid_only', 'trust_tier.read']}
         onSuccess={async (auth) => {
           console.log('Verified Citizen RSID:', auth.identity.rsid_display);
-          console.log('Consent Token:', auth.consent_token_id || auth.token);
+          console.log('Consent Token ID:', auth.consent_token_id || auth.token);
 
-          // Transmit token to your backend API to verify and store session
+          // Transmit consent token ID to your backend API to verify and store session
           const response = await fetch('/api/auth/session', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -190,18 +198,28 @@ export function LoginPage() {
 }
 ```
 
-#### Option B: Custom UI with the `useRmasinAuth` Hook
+#### Option B: Custom UI with `<RmasinAuthProvider>` and `useRmasinAuth`
+
+Wrap your app with `<RmasinAuthProvider>` (optional—components outside a provider still sync via `storage` and `rmiasin:session-changed` events):
 
 ```tsx
 import React from 'react';
-import { useRmasinAuth } from '@rmiasin/auth-sdk/react';
+import { RmasinAuthProvider, useRmasinAuth } from '@rmiasin/auth-sdk/react';
+
+export function AppRoot({ children }: { children: React.ReactNode }) {
+  return (
+    <RmasinAuthProvider
+      appId={import.meta.env.VITE_RMASIN_APP_ID || 'RALTECALV_APP_ACME_5E8D'}
+      brand="RALTECALV"
+      scopes={['identity.rsid_only', 'trust_tier.read']}
+    >
+      {children}
+    </RmasinAuthProvider>
+  );
+}
 
 export function Navbar() {
-  const { isAuthenticated, user, loginWithPopup, logout, isLoading } = useRmasinAuth({
-    appId: process.env.VITE_RMASIN_APP_ID || 'RALTECALV_APP_ACME_5E8D',
-    brand: 'RALTECALV',
-    scopes: ['identity.rsid_only', 'trust_tier.read'],
-  });
+  const { isAuthenticated, user, loginWithPopup, logout, isLoading } = useRmasinAuth();
 
   if (isLoading) {
     return <span>Connecting to Sovereign Enclave…</span>;
@@ -457,8 +475,9 @@ const rmasin = new RmasinServer({
 
 export async function POST(request: Request) {
   try {
-    const { token } = await request.json();
-    const verification = await rmasin.verifyConsentToken(token);
+    const body = await request.json();
+    const consentTokenId = body.consentTokenId || body.consent_token_id || body.token;
+    const verification = await rmasin.verifyConsentToken(consentTokenId);
 
     if (!verification.valid) {
       return NextResponse.json({ error: verification.error }, { status: 401 });
@@ -501,7 +520,7 @@ export default function LoginPage() {
             const res = await fetch('/api/auth/rmasin', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ token: auth.consent_token_id || auth.token }),
+              body: JSON.stringify({ consentTokenId: auth.consent_token_id || auth.token }),
             });
             if (res.ok) router.push('/dashboard');
           }}
@@ -520,11 +539,12 @@ export default function LoginPage() {
 | :--- | :--- | :--- |
 | `identity.rsid_only` | Identity | Read citizen's formatted and canonical Crockford Base32 RSID. |
 | `trust_tier.read` | Security | Access verified sovereign trust tier (`TIER_1` through `TIER_4`). |
-| `entity.status` | Security | Inspect revocation status and adjudication standing. |
+| `geography.country_only` | Geography | Access sovereign country / nation of operation without exposing street address. |
 | `contact.email_only` | Profile | Read verified contact email address (if consented by citizen). |
-| `profile.origin.read` | Identity | Access nation of operation, jurisdiction, and genesis timestamp. |
-| `profile.affiliations.read` | Institutional | Read sovereign affiliations, corporate entities, or guilds. |
-| `profile.pearlmind.read` | Advanced | Read cryptographic cognitive and memory lattice assertions. |
+| `citizen_profile.read` | Profile | Read field-visibility-projected citizen profile attributes. |
+| `rchain.address.derive` | Ledger | Derive sovereign RChain public address (Native applications only). |
+| `telemetry.events.write` | Telemetry | Stream application verification telemetry events to the developer dashboard. |
+| `enclave.proof.verify` | Cryptographic | Request enclave signature/claim proof verification. |
 
 ---
 
@@ -533,25 +553,34 @@ export default function LoginPage() {
 ### Exported Modules
 
 - **Universal / Browser Core**: `@rmiasin/auth-sdk`
-- **React Components & Hooks**: `@rmiasin/auth-sdk/react`
+- **React Components & Hooks**: `@rmiasin/auth-sdk/react` (`<RmasinAuthProvider>`, `<RmasinLoginButton>`, `useRmasinAuth`)
 - **Server-Side Node.js / APIs**: `@rmiasin/auth-sdk/node`
 
 ### `RmasinClient` (Universal / Browser)
 - `new RmasinClient(config: RmasinConfig)`
 - `client.loginWithPopup(options?: LoginOptions): Promise<RmasinAuthResponse>`
 - `client.loginWithRedirect(options?: LoginOptions): void`
-- `client.handleRedirectCallback(): Promise<RmasinAuthResponse | null>`
+- `client.handleRedirectCallback(): Promise<RmasinAuthResponse | null>` (coalesced per `(storagePrefix, search)`)
+- `client.exchangeCodeForSession(code: string, codeVerifier?: string, state?: string): Promise<RmasinAuthResponse>`
+- `client.registerPkceChallenge(state: string, challenge: string, redirectUri?: string): Promise<boolean>`
+- `client.verifyRsid(rsid: string)`
 - `client.logout(): void`
-- `client.getSession(): RmasinAuthResponse | null`
-- `client.verifyConnection(apiKey?: string): Promise<ConnectionVerificationResult>`
+- `client.getSession(): RmasinAuthResponse | null` (validates positive, zero, ISO, and negative `expires_in` TTLs)
+- `client.isTokenExpired(): boolean`
+- `client.getRemainingTtlMs(): number | null`
+- `client.verifyConnection(): Promise<ConnectionVerificationResult>` (public reachability check only — browser SDK never accepts API keys)
 - `client.getBrandGateway(): BrandGatewayConfig`
+- Helpers: `normalizeEpochMs(raw)`, `resolveSessionExpiresAtMs(session)`, `prepareForAppDatabase(auth)`
 
 ### `RmasinServer` (Node.js / Backend)
 - `new RmasinServer(config: RmasinServerConfig)`
 - `server.verifyConsentToken(consentTokenId: string): Promise<VerifyTokenResult>`
+- `server.exchangeAuthorizationCode(code: string, codeVerifier?: string, redirectUri?: string, state?: string)`
 - `server.middleware(requiredScopes?: ConsentScope[]): RequestHandler`
 - `server.verifyConnection(): Promise<ConnectionVerificationResult>`
-- `server.toAppDatabaseRecord(result: VerifyTokenResult): RmasinAppStoredUser | null`
+- `server.verifyRsid(rsid: string)`
+- `server.clearTokenCache(): void`
+- `server.toAppDatabaseRecord(result: VerifyTokenResult)`
 - `server.getAppMetrics(): Promise<AppTelemetryMetrics | null>`
 
 ---
@@ -569,9 +598,9 @@ export default function LoginPage() {
   - `RMIASIN` -> `rmiasin_live_...`
   - `CELESTIAL` -> `celestial_live_...`
 
-### 3. `APPLICATION_NOT_APPROVED`
-- **Cause**: Application is queued for adjudication review in the portal.
-- **Solution**: Applications in `PENDING` review status have keys locked until a sovereign Tier Four Adjudicator approves the application at `https://rmiasin.raltecalv.com/adjudicator`.
+### 3. `APPLICATION_PENDING_APPROVAL` / `INVALID_API_KEY`
+- **Cause**: Either the application is still `PENDING` adjudicator review (`APPLICATION_PENDING_APPROVAL`), or the presented API secret does not match the registered key (`INVALID_API_KEY`).
+- **Solution**: Check `error_code` returned by `verifyConnection()`. Applications in `PENDING` status must be approved by a sovereign Tier Four Adjudicator at `https://rmiasin.raltecalv.com/adjudicator`.
 
 ### 4. `CONSENT_ALREADY_ACTIVE`
 - **Cause**: The citizen already has an active, unexpired consent grant for this application.
