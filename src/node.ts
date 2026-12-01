@@ -19,6 +19,9 @@ import type {
   RmasinIdentityClaims,
   ConsentScope,
   StandardConsentScope,
+  SovereignConsentScopeMeta,
+  PublicIdentityRecord,
+  PublicSearchResponse,
   SovereignBrand,
   SovereignApiKeyType,
   TelemetryEventPayload,
@@ -64,7 +67,9 @@ export interface VerifyTokenResult {
   brand?: SovereignBrand;
   scopes?: ConsentScope[];
   profile?: Record<string, unknown>;
+  public_profile?: Record<string, unknown>;
   citizen_profile?: Record<string, unknown>;
+  entity_profile?: Record<string, unknown>;
   issued_at?: number;
   expires_at?: number;
   expired?: boolean;
@@ -79,7 +84,9 @@ export interface RmasinMiddlewareUser {
   brand: SovereignBrand;
   scopes: ConsentScope[];
   profile?: Record<string, unknown>;
+  public_profile?: Record<string, unknown>;
   citizen_profile?: Record<string, unknown>;
+  entity_profile?: Record<string, unknown>;
   expires_at?: number;
   latency_ms?: number;
 }
@@ -90,7 +97,7 @@ export interface RmasinAuthenticatedRequest {
   [key: string]: unknown;
 }
 
-export const SDK_VERSION = '5.0.1';
+export const SDK_VERSION = '5.1.0';
 export const DEFAULT_PORTAL_URL = 'https://rmiasin.raltecalv.com';
 export const DEFAULT_API_URL = 'https://axabpwxfvqsjpyvevaeg.supabase.co/functions/v1/extension-api';
 const DEFAULT_TOKEN_CACHE_TTL_MS = 10_000;
@@ -173,11 +180,18 @@ export class RmasinServer {
     rsid_canonical: string;
     trust_tier: string;
     identity_class: string;
+    identity_subclass?: string;
+    lifecycle_status?: string;
     brand: string;
     app_id: string;
     granted_scopes: string[];
     contact_email: string | null;
     nation_of_operation?: string;
+    username?: string | null;
+    nickname?: string | null;
+    display_name?: string | null;
+    bio?: string | null;
+    description?: string | null;
     profile_data: Record<string, unknown>;
     verified_at: string;
   } | null {
@@ -191,13 +205,25 @@ export class RmasinServer {
       rsid_display: rsidDisplay,
       rsid_canonical: rsidCanonical,
       trust_tier: String(prof.trust_tier || 'TIER_1'),
-      identity_class: String(prof.identity_class || 'INDIVIDUAL'),
+      identity_class: String(prof.identity_class || 'CITIZEN'),
+      identity_subclass: typeof prof.identity_subclass === 'string' ? prof.identity_subclass : undefined,
+      lifecycle_status: typeof prof.lifecycle_status === 'string' ? prof.lifecycle_status : undefined,
       brand: String(verification.brand || this.config.brand),
       app_id: String(verification.app_id || this.config.appId),
       granted_scopes: (verification.scopes || []).map(String),
       contact_email: typeof prof.contact_email === 'string' ? prof.contact_email : null,
       nation_of_operation: typeof prof.nation_of_operation === 'string' ? prof.nation_of_operation : undefined,
-      profile_data: { ...prof, citizen_profile: verification.citizen_profile },
+      username: typeof prof.username === 'string' ? prof.username : (typeof prof.reserved_handle === 'string' ? prof.reserved_handle : null),
+      nickname: typeof prof.nickname === 'string' ? prof.nickname : (typeof prof.display_name === 'string' ? prof.display_name : null),
+      display_name: typeof prof.display_name === 'string' ? prof.display_name : null,
+      bio: typeof prof.bio === 'string' ? prof.bio : null,
+      description: typeof prof.description === 'string' ? prof.description : null,
+      profile_data: {
+        ...prof,
+        public_profile: verification.public_profile,
+        citizen_profile: verification.citizen_profile,
+        entity_profile: verification.entity_profile,
+      },
       verified_at: new Date().toISOString(),
     };
   }
@@ -495,9 +521,19 @@ export class RmasinServer {
         brand: this.config.brand,
         scopes: Array.isArray(data.scopes) ? (data.scopes as ConsentScope[]) : [],
         profile: prof,
+        public_profile:
+          typeof data.public_profile === 'object' && data.public_profile !== null
+            ? (data.public_profile as Record<string, unknown>)
+            : typeof prof.public_profile === 'object' && prof.public_profile !== null
+              ? (prof.public_profile as Record<string, unknown>)
+              : undefined,
         citizen_profile:
           typeof data.citizen_profile === 'object' && data.citizen_profile !== null
             ? (data.citizen_profile as Record<string, unknown>)
+            : undefined,
+        entity_profile:
+          typeof data.entity_profile === 'object' && data.entity_profile !== null
+            ? (data.entity_profile as Record<string, unknown>)
             : undefined,
         issued_at: issuedAtMs ?? undefined,
         expires_at: expiresAtMs ?? undefined,
@@ -730,7 +766,9 @@ export class RmasinServer {
           brand: verification.brand || this.config.brand,
           scopes: verification.scopes || [],
           profile: verification.profile,
+          public_profile: verification.public_profile,
           citizen_profile: verification.citizen_profile,
+          entity_profile: verification.entity_profile,
           expires_at: verification.expires_at,
           latency_ms: verification.latency_ms,
         };
@@ -741,6 +779,81 @@ export class RmasinServer {
       }
     };
   }
+
+  /**
+   * Resolves a strictly PUB-visible profile dossier across Citizens, Institutions,
+   * Assets, AI Agents, NPCs, and Systems by RSID or @username / handle.
+   */
+  public async getPublicProfile(identifier: string): Promise<PublicIdentityRecord | null> {
+    const clean = String(identifier || '').trim();
+    if (!clean) return null;
+    try {
+      const response = await fetchWithTimeout(this.config.apiUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-rmiasin-app-id': this.config.appId,
+          'x-rmiasin-sdk-version': SDK_VERSION,
+        },
+        body: JSON.stringify({
+          action: 'public_profile',
+          identifier: clean,
+          app_id: this.config.appId,
+          sdk_version: SDK_VERSION,
+        }),
+      });
+      if (!response.ok) return null;
+      const data = (await response.json()) as Record<string, unknown>;
+      if (!data || data.found !== true) return null;
+      return data as unknown as PublicIdentityRecord;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Searches the Sovereign Public Directory across all 6 entity classes.
+   */
+  public async searchPublicProfiles(
+    query = '',
+    options?: { identityClass?: string; limit?: number }
+  ): Promise<PublicSearchResponse> {
+    const empty: PublicSearchResponse = {
+      query,
+      identity_class: options?.identityClass ?? null,
+      count: 0,
+      results: [],
+    };
+    try {
+      const response = await fetchWithTimeout(this.config.apiUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-rmiasin-app-id': this.config.appId,
+          'x-rmiasin-sdk-version': SDK_VERSION,
+        },
+        body: JSON.stringify({
+          action: 'public_search',
+          query,
+          identity_class: options?.identityClass ?? null,
+          limit: options?.limit ?? 24,
+          app_id: this.config.appId,
+          sdk_version: SDK_VERSION,
+        }),
+      });
+      if (!response.ok) return empty;
+      const data = (await response.json()) as Record<string, unknown>;
+      const results = Array.isArray(data?.results) ? (data.results as PublicIdentityRecord[]) : [];
+      return {
+        query: String(data?.query ?? query),
+        identity_class: typeof data?.identity_class === 'string' ? data.identity_class : options?.identityClass ?? null,
+        count: Number(data?.count ?? results.length),
+        results,
+      };
+    } catch {
+      return empty;
+    }
+  }
 }
 
 export {
@@ -750,6 +863,7 @@ export {
   normalizeEpochMs,
   resolveSessionExpiresAtMs,
   SOVEREIGN_GATEWAYS,
+  SOVEREIGN_CONSENT_SCOPES,
   detectKeyBrand,
   detectKeyBrandOrNull,
   detectAppIdBrand,
@@ -764,6 +878,9 @@ export type {
   SovereignBrand,
   ConsentScope,
   StandardConsentScope,
+  SovereignConsentScopeMeta,
+  PublicIdentityRecord,
+  PublicSearchResponse,
   RmasinAuthResponse,
   RmasinIdentityClaims,
   TelemetryEventPayload,

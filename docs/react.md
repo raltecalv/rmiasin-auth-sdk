@@ -1,8 +1,12 @@
-# React and browser integration
+# React and browser integration (`v5.1.0`)
 
-The React entry point is `@rmiasin/auth-sdk/react` (v5.0.1). It exports `RmasinAuthProvider`, `RmasinLoginButton`, `useRmasinAuth`, and `SDK_VERSION`.
+Use `@rmiasin/auth-sdk/react` for React 18+ applications and `@rmiasin/auth-sdk` (`RmasinClient`) for framework-agnostic browser code.
 
-## Login button
+## CORS & browser safety
+
+Browser calls made by `RmasinClient` send `app_id` and `sdk_version` in the JSON body using standard `Content-Type: application/json` requests—no custom HTTP headers (`x-rmiasin-*`) or API secrets are sent from the browser, avoiding CORS preflight blocks across strict browser origins.
+
+## `<RmasinLoginButton>`
 
 ```tsx
 import { RmasinLoginButton } from '@rmiasin/auth-sdk/react';
@@ -12,21 +16,18 @@ export function LoginPage() {
     <RmasinLoginButton
       appId={import.meta.env.VITE_RMASIN_APP_ID}
       brand="RALTECALV"
-      scopes={['identity.rsid_only', 'trust_tier.read']}
+      scopes={['identity.rsid_only', 'trust_tier.read', 'profile.identity.read']}
       redirectUri={`${window.location.origin}/auth/callback`}
       mode="popup"
+      theme="raltecalv-gold"
+      size="md"
       onSuccess={async (auth) => {
-        const response = await fetch('/api/auth/rmasin', {
+        const res = await fetch('/api/auth/rmasin', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            consentTokenId: auth.consent_token_id || auth.token,
-          }),
+          body: JSON.stringify({ consentTokenId: auth.consent_token_id || auth.token }),
         });
-
-        if (!response.ok) {
-          throw new Error('Could not establish an application session');
-        }
+        if (!res.ok) throw new Error('Session verification failed');
       }}
       onError={(error) => console.error(error.message)}
     />
@@ -34,22 +35,18 @@ export function LoginPage() {
 }
 ```
 
-Available button options:
+Button props:
+- `appId` *(required)*: Registered UUID or branded app ID (e.g. `RALTECALV_APP_...`).
+- `mode`: `'popup'` *(default)* or `'redirect'`.
+- `redirectUri`: Callback URL for redirect mode (defaults to `window.location.origin`).
+- `storagePrefix`: Custom `localStorage`/`sessionStorage` prefix for isolating multiple client instances.
+- `theme`: `'sovereign-dark' | 'terracotta' | 'verdigris' | 'minimal-light' | 'raltecalv-gold' | 'celestial-blue'`.
+- `size`: `'sm' | 'md' | 'lg'`.
+- `scopes`, `brand`, `portalUrl`, `apiUrl`, `label`, `showIcon`, `className`, `onSuccess`, `onError`.
 
-- `mode`: `popup` or `redirect` (default: `popup`)
-- `redirectUri`: optional OAuth callback URI override
-- `storagePrefix`: optional `localStorage`/`sessionStorage` key prefix matching `useRmasinAuth({ storagePrefix })`
-- `size`: `sm`, `md`, or `lg`
-- `theme`: `sovereign-dark`, `terracotta`, `verdigris`, `minimal-light`, `raltecalv-gold`, or `celestial-blue`
-- `scopes`: consent scopes requested for this login
-- `brand`, `portalUrl`, and `apiUrl`: optional configuration overrides
-- `onSuccess` and `onError`: callbacks for the login result
+## `<RmasinAuthProvider>` and `useRmasinAuth`
 
-The browser callback is for client UI flow; it does not replace server-side token verification.
-
-## Shared state with `RmasinAuthProvider` and `useRmasinAuth`
-
-Wrap your application with `<RmasinAuthProvider>` to share a single session context across components. Even without a provider, multiple `useRmasinAuth` hooks and `<RmasinLoginButton>` instances share redirect callback processing by `(storagePrefix, search)` (preventing duplicate state consumption on `/auth/callback`), synchronize automatically across tabs and windows via `storage` and `rmiasin:session-changed` events, and automatically reject or log out expired tokens (including negative `expires_in` or `0` TTL payloads).
+Wrap your app with `<RmasinAuthProvider>` to share session state across components (or pass config directly to `useRmasinAuth(config)`):
 
 ```tsx
 import { RmasinAuthProvider, useRmasinAuth } from '@rmiasin/auth-sdk/react';
@@ -58,8 +55,8 @@ export function AppWrapper({ children }: { children: React.ReactNode }) {
   return (
     <RmasinAuthProvider
       appId={import.meta.env.VITE_RMASIN_APP_ID}
-      brand="RALTECALV"
-      scopes={['identity.rsid_only', 'trust_tier.read']}
+      scopes={['identity.rsid_only', 'trust_tier.read', 'profile.identity.read']}
+      redirectUri={`${window.location.origin}/auth/callback`}
     >
       {children}
     </RmasinAuthProvider>
@@ -73,15 +70,16 @@ export function AccountControl() {
     isLoading,
     error,
     loginWithPopup,
+    loginWithRedirect,
     logout,
   } = useRmasinAuth();
 
-  if (isLoading) return <p>Connecting…</p>;
+  if (isLoading) return <p>Connecting to sovereign enclave…</p>;
 
   if (isAuthenticated && user) {
     return (
       <div>
-        <span>{user.rsid_display} · {user.trust_tier}</span>
+        <span>{user.username ? `@${user.username}` : user.rsid_display} · {user.trust_tier}</span>
         <button onClick={logout}>Sign out</button>
       </div>
     );
@@ -90,33 +88,39 @@ export function AccountControl() {
   return (
     <>
       {error && <p role="alert">{error}</p>}
-      <button onClick={() => loginWithPopup()}>Log in with RMIASIN</button>
+      <button onClick={() => loginWithPopup()}>Log in (Popup)</button>
+      <button onClick={() => loginWithRedirect()}>Log in (Redirect)</button>
     </>
   );
 }
 ```
 
-When the URL contains a redirect OAuth callback (`code` & `state`), `useRmasinAuth` coalesces and runs `client.handleRedirectCallback()` once automatically (even across sibling unprovided components and React StrictMode remounts), exchanges and verifies the code with the enclave gateway (failing closed if verification fails), and updates `session` and `user`. The hook also exposes `client`, `session`, `brand`, `loginWithRedirect`, `verifyConnection`, `verifyRsid`, `recordTelemetryEvent`, and `getMetrics`, while `@rmiasin/auth-sdk/react` exports `SDK_VERSION`.
+### Automatic behaviors
+- **Redirect Callback Coalescing**: When URL parameters contain an OAuth redirect (`code` and `state`), `useRmasinAuth` automatically runs `client.handleRedirectCallback()` once per `(storagePrefix, search)`—safe under React StrictMode double-mounts and sibling hooks—verifies CSRF `state`, exchanges the code + PKCE `code_verifier`, cleans auth query parameters from the URL bar, and fails closed if verification rejects.
+- **Cross-Tab & Timer Sync**: Sessions sync automatically via `storage`, `rmiasin:session-changed`, and `visibilitychange`, and purge immediately when expired (including `expires_in <= 0`).
+- **Complete `useRmasinAuth()` Return Object**:
+  `{ client, session, user, isAuthenticated, isLoading, error, brand, loginWithPopup, loginWithRedirect, logout, verifyConnection, verifyRsid, getPublicProfile, searchPublicProfiles, recordTelemetryEvent, getMetrics }`
 
-## Framework-agnostic browser client
+## Browser `RmasinClient` & Public Directory
 
 ```ts
-import { RmasinClient } from '@rmiasin/auth-sdk';
+import { RmasinClient, validateRsidFormat } from '@rmiasin/auth-sdk';
 
 const client = new RmasinClient({
   appId: import.meta.env.VITE_RMASIN_APP_ID,
-  brand: 'RALTECALV',
-  scopes: ['identity.rsid_only', 'trust_tier.read'],
+  scopes: ['identity.rsid_only', 'trust_tier.read', 'profile.identity.read'],
 });
 
-const auth = await client.loginWithPopup();
-console.log(auth.identity.rsid_display);
+// Check RSID format locally or against live registry (supports RAI1-*, RAC1-*, RAL, RMI, CEL)
+validateRsidFormat('RAI1-812D-APKV-GTD0'); // true
+const lookup = await client.verifyRsid('RAI1-812D-APKV-GTD0');
 
-// Send the consent token reference to your backend for verification.
+// Query strictly PUB-visible dossiers by RSID or @username without auth
+const byHandle = await client.getPublicProfile('@novamax');
+const results = await client.searchPublicProfiles('research', { identityClass: 'INSTITUTION', limit: 20 });
+const shareUrl = client.getShareableProfileUrl('@novamax');
 ```
 
-`RmasinClient` also supports `loginWithRedirect`, `handleRedirectCallback`, `exchangeCodeForSession`, `getSession`, `saveSession`, `isTokenExpired`, `getRemainingTtlMs`, and `logout`.
+## Connection check disclaimer
 
-## Connection checks
-
-`client.verifyConnection()` and the hook’s `verifyConnection()` perform a public registry reachability check. Use this for gateway diagnostics, not authentication. Never pass a server API key from browser code.
+`client.verifyConnection()` and `useRmasinAuth().verifyConnection()` perform a public application reachability check (`key_valid: false`). Always validate server API keys with `RmasinServer.verifyConnection()` on your backend.

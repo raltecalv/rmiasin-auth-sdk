@@ -1,5 +1,5 @@
 import React from 'react';
-import { RmasinClient, SDK_VERSION, SESSION_CHANGED_EVENT, resolveSessionExpiresAtMs, validateRsidFormat, SOVEREIGN_GATEWAYS, DATABASE_SCHEMAS, INTEGRATION_GUIDE, prepareForAppDatabase, type RmasinConfig, type RmasinAuthResponse, type RmasinIdentityClaims, type RmasinAppStoredUser, type LoginOptions, type ConsentScope, type StandardConsentScope, type SovereignBrand, type SovereignApiKeyType, type BrandGatewayConfig, type TelemetryEventPayload, type AppTelemetryMetrics, type ConnectionVerificationResult } from './index';
+import { RmasinClient, SDK_VERSION, SESSION_CHANGED_EVENT, resolveSessionExpiresAtMs, validateRsidFormat, SOVEREIGN_GATEWAYS, SOVEREIGN_CONSENT_SCOPES, DATABASE_SCHEMAS, INTEGRATION_GUIDE, prepareForAppDatabase, type RmasinConfig, type RmasinAuthResponse, type RmasinIdentityClaims, type RmasinAppStoredUser, type LoginOptions, type ConsentScope, type StandardConsentScope, type SovereignConsentScopeMeta, type PublicIdentityRecord, type PublicSearchResponse, type SovereignBrand, type SovereignApiKeyType, type BrandGatewayConfig, type TelemetryEventPayload, type AppTelemetryMetrics, type ConnectionVerificationResult } from './index';
 export interface UseRmasinAuthOptions extends RmasinConfig {
 }
 export interface UseRmasinAuthReturn {
@@ -20,6 +20,11 @@ export interface UseRmasinAuthReturn {
         rsidDisplay?: string;
         error?: string;
     }>;
+    getPublicProfile: (identifier: string) => Promise<PublicIdentityRecord | null>;
+    searchPublicProfiles: (query?: string, options?: {
+        identityClass?: string;
+        limit?: number;
+    }) => Promise<PublicSearchResponse>;
     recordTelemetryEvent: (payload: TelemetryEventPayload) => Promise<boolean>;
     getMetrics: () => Promise<AppTelemetryMetrics | null>;
 }
@@ -50,6 +55,6 @@ export interface RmasinLoginButtonProps {
     showIcon?: boolean;
 }
 export declare const RmasinLoginButton: React.FC<RmasinLoginButtonProps>;
-export { RmasinClient, SDK_VERSION, SOVEREIGN_GATEWAYS, DATABASE_SCHEMAS, INTEGRATION_GUIDE, prepareForAppDatabase, validateRsidFormat, resolveSessionExpiresAtMs, SESSION_CHANGED_EVENT, };
-export type { RmasinConfig, RmasinAuthResponse, RmasinIdentityClaims, RmasinAppStoredUser, LoginOptions, ConsentScope, StandardConsentScope, SovereignBrand, SovereignApiKeyType, BrandGatewayConfig, TelemetryEventPayload, AppTelemetryMetrics, ConnectionVerificationResult, };
+export { RmasinClient, SDK_VERSION, SOVEREIGN_GATEWAYS, SOVEREIGN_CONSENT_SCOPES, DATABASE_SCHEMAS, INTEGRATION_GUIDE, prepareForAppDatabase, validateRsidFormat, resolveSessionExpiresAtMs, SESSION_CHANGED_EVENT, };
+export type { RmasinConfig, RmasinAuthResponse, RmasinIdentityClaims, RmasinAppStoredUser, LoginOptions, ConsentScope, StandardConsentScope, SovereignConsentScopeMeta, PublicIdentityRecord, PublicSearchResponse, SovereignBrand, SovereignApiKeyType, BrandGatewayConfig, TelemetryEventPayload, AppTelemetryMetrics, ConnectionVerificationResult, };
 //# sourceMappingURL=react.d.ts.map

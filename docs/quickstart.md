@@ -1,12 +1,16 @@
-# Quickstart (`@rmiasin/auth-sdk` v5.0.1)
+# Quickstart (`@rmiasin/auth-sdk` v5.1.0)
 
-Add “Log in with RMASIN” to an application using the official TypeScript SDK.
+Add **"Log in with RMASIN"** to your web and backend application in under 5 minutes.
 
 ## 1. Register your application
 
-Register an application through the [official RMIASIN portal](https://rmiasin.raltecalv.com/). Configure its approved redirect origins, brand, purpose, and the minimum consent scopes your app needs. Use a public or verified-partner connection tier where applicable. Do not select `NATIVE` unless the app is an eligible first-party native binary.
+Register an application in the [Developer Apps Dashboard](https://rmiasin.raltecalv.com/apps):
+- Choose a brand namespace (`RALTECALV`, `RMIASIN`, or `CELESTIAL`).
+- Add your exact OAuth Redirect URIs (e.g. `http://localhost:3000/auth/callback`, `https://yourapp.com/auth/callback`).
+- Pick the minimum scopes required from the 20 standard scopes (`identity.rsid_only`, `trust_tier.read`, `profile.identity.read`, etc.).
+- Select `VERIFIED_PARTNER` or `EXTERNAL_DEVELOPER`. Never select `NATIVE` unless your app is a first-party hardware-attested binary.
 
-The SDK does not register people or issue identity strings. People who need an identity should use the official portal.
+The SDK strictly handles SSO, consent, RSID checks, and Public Directory queries—it cannot register identities, and game-engine NPC RSPEARE SDKs are maintained separately.
 
 ## 2. Install
 
@@ -14,39 +18,74 @@ The SDK does not register people or issue identity strings. People who need an i
 npm install @rmiasin/auth-sdk
 ```
 
-The package supports Node.js 18 and newer, and provides ESM and CommonJS builds. React is an optional peer dependency (React 18+).
+Requirements: Node.js `>= 18.0.0` (dual ESM/CJS + TypeScript types). React `>= 18.0.0` is optional for `@rmiasin/auth-sdk/react`.
 
 ## 3. Configure environment variables
 
-The application ID may be used in frontend configuration. The API key is a server-side secret and must never be embedded in browser code.
+Expose only your `appId` in browser code. Keep `apiKey` strictly on the server.
 
 ```dotenv
-# Frontend example
-VITE_RMASIN_APP_ID=your-registered-app-id
+# Browser (Vite / Next.js)
+VITE_RMASIN_APP_ID=RALTECALV_APP_ACME_5E8D
+# NEXT_PUBLIC_RMASIN_APP_ID=RALTECALV_APP_ACME_5E8D
 
-# Server only
-RMASIN_APP_ID=your-registered-app-id
-RMASIN_API_KEY=your-server-issued-api-key
+# Server only (never ship to browser)
+RMASIN_APP_ID=RALTECALV_APP_ACME_5E8D
+RMASIN_API_KEY=raltecalv_live_your_secret_key
 ```
 
-Use the public environment-variable prefix for your framework (for example `NEXT_PUBLIC_` in Next.js) only for the app ID, never for the API key.
+## 4. Add login in your frontend
 
-## 4. Request consent in the browser
+Choose popup mode (`mode="popup"`) or redirect mode with automatic S256 PKCE (`mode="redirect"`):
 
-Use [`RmasinLoginButton`](react.md), `useRmasinAuth`, or `RmasinClient` to start the consent flow (using strict origin checks and RFC 7636 `S256` PKCE). Send the returned `consent_token_id` to your backend over HTTPS.
+```tsx
+import { RmasinLoginButton } from '@rmiasin/auth-sdk/react';
 
-## 5. Verify the grant on your server
+export function LoginButton() {
+  return (
+    <RmasinLoginButton
+      appId={import.meta.env.VITE_RMASIN_APP_ID}
+      scopes={['identity.rsid_only', 'trust_tier.read', 'profile.identity.read']}
+      mode="popup"
+      onSuccess={async (auth) => {
+        await fetch('/api/auth/rmasin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ consentTokenId: auth.consent_token_id || auth.token }),
+        });
+      }}
+      onError={(err) => console.error(err.message)}
+    />
+  );
+}
+```
 
-Use [`RmasinServer`](node.md) (`verifyConsentToken` or `exchangeAuthorizationCode`) to verify the consent token before relying on identity claims or granting access.
+## 5. Verify on your server & check gateway health
 
-## 6. Store your app’s own user record
+```ts
+import { RmasinServer } from '@rmiasin/auth-sdk/node';
 
-The RMIASIN registry does not host your application’s user table. After successful server verification, persist only the claims your product needs in your own database and create your application’s own session. Treat tokens as credentials and protect them accordingly.
+const rmasin = new RmasinServer({
+  appId: process.env.RMASIN_APP_ID!,
+  apiKey: process.env.RMASIN_API_KEY!,
+});
+
+// Optional startup diagnostic
+const health = await rmasin.verifyConnection();
+console.log(health.connected, health.status, health.error_code);
+
+// Verify consent token inside POST /api/auth/rmasin
+const verification = await rmasin.verifyConsentToken(consentTokenId);
+if (!verification.valid) throw new Error(verification.error || 'Invalid consent token');
+```
+
+## 6. Store the user in your own database
+
+The sovereign registry does not store consumer application user rows. Format verified claims with `rmasin.toAppDatabaseRecord(verification)` and upsert into your own `app_users` table (see SQL/Prisma/Drizzle/Mongoose schemas exported in `DATABASE_SCHEMAS`).
 
 ## Security checklist
 
-- Keep `RMASIN_API_KEY` on the server.
-- Verify consent tokens on the server; do not authorize actions from unverified browser claims.
-- Ask for the minimum scopes and honor the scopes granted.
-- Do not use the SDK to create or register identities.
-- Use your own session lifecycle and authorization rules.
+- Never put `RMASIN_API_KEY` in client bundles or `VITE_*` / `NEXT_PUBLIC_*` variables.
+- Never trust identity claims sent directly by the browser without calling `rmiasin.verifyConsentToken()` or `rmasin.exchangeAuthorizationCode()` on your backend.
+- Request minimum required scopes and check `verification.scopes` on protected routes.
+- Use `rmasin.middleware([...])` for Bearer-authenticated API endpoints.

@@ -15,8 +15,8 @@
  * (e.g. PostgreSQL, Supabase, MySQL, MongoDB, SQLite).
  */
 
-export const SDK_VERSION = '5.0.1';
-export const PROTOCOL_VERSION = '5.0.1';
+export const SDK_VERSION = '5.1.0';
+export const PROTOCOL_VERSION = '5.1.0';
 export const OFFICIAL_PORTAL_URL = 'https://rmiasin.raltecalv.com';
 export const SESSION_CHANGED_EVENT = 'rmiasin:session-changed';
 export const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -244,15 +244,86 @@ export interface ConnectionVerificationResult {
 
 export type StandardConsentScope =
   | 'identity.rsid_only'
+  | 'identity.class_only'
   | 'trust_tier.read'
-  | 'geography.country_only'
+  | 'entity.status'
+  | 'lifecycle.status_read'
+  | 'biometric.status_read'
+  | 'profile.identity.read'
   | 'contact.email_only'
+  | 'geography.country_only'
+  | 'profile.origin.read'
+  | 'profile.preferences.read'
+  | 'profile.contacts.read'
+  | 'profile.affiliations.read'
+  | 'profile.pearlmind.read'
+  | 'profile.security.read'
   | 'citizen_profile.read'
   | 'rchain.address.derive'
   | 'telemetry.events.write'
-  | 'enclave.proof.verify';
+  | 'enclave.proof.verify'
+  | 'interop.federation_session';
 
 export type ConsentScope = StandardConsentScope | string;
+
+export interface SovereignConsentScopeMeta {
+  code: StandardConsentScope;
+  description: string;
+  category: 'core' | 'profile' | 'auxiliary';
+}
+
+export const SOVEREIGN_CONSENT_SCOPES: SovereignConsentScopeMeta[] = [
+  { code: 'identity.rsid_only', description: 'Read public sovereign RSID only', category: 'core' },
+  { code: 'identity.class_only', description: 'Read entity identity class designation', category: 'core' },
+  { code: 'trust_tier.read', description: 'Read cryptographic verification trust tier', category: 'core' },
+  { code: 'entity.status', description: 'Read active lifecycle status and entity classification', category: 'core' },
+  { code: 'lifecycle.status_read', description: 'Read current lifecycle status', category: 'core' },
+  { code: 'biometric.status_read', description: 'Read biometric verification status', category: 'core' },
+  { code: 'profile.identity.read', description: 'Read authenticated identity profile information', category: 'profile' },
+  { code: 'contact.email_only', description: 'Read sovereign email routing endpoint', category: 'core' },
+  { code: 'geography.country_only', description: 'Read sovereign jurisdiction of operation', category: 'core' },
+  { code: 'profile.origin.read', description: 'Read origin entity metadata and genesis timestamp', category: 'profile' },
+  { code: 'profile.preferences.read', description: 'Read preferences and regional locale settings', category: 'profile' },
+  { code: 'profile.contacts.read', description: 'Read verified communication channels', category: 'profile' },
+  { code: 'profile.affiliations.read', description: 'Read verified institutional memberships', category: 'profile' },
+  { code: 'profile.pearlmind.read', description: 'Read PearlMind handle, created characters, and multiverse dossier', category: 'auxiliary' },
+  { code: 'profile.security.read', description: 'Read cryptographic public key fingerprint and security posture', category: 'auxiliary' },
+  { code: 'citizen_profile.read', description: 'Read Citizen Profile public and consented attributes', category: 'auxiliary' },
+  { code: 'rchain.address.derive', description: 'Derive deterministic RChain wallet address bindings', category: 'auxiliary' },
+  { code: 'telemetry.events.write', description: 'Write signed verification telemetry events', category: 'auxiliary' },
+  { code: 'enclave.proof.verify', description: 'Verify zero-knowledge enclave and PKCE proofs', category: 'auxiliary' },
+  { code: 'interop.federation_session', description: 'Access cross-system federation interoperability claims', category: 'auxiliary' },
+];
+
+export interface PublicIdentityRecord {
+  found?: boolean;
+  identity_id: string;
+  rsid_display: string | null;
+  rsid_canonical: string | null;
+  identity_class: string;
+  identity_subclass?: string | null;
+  trust_tier: string;
+  lifecycle_status: string;
+  is_sealed?: boolean;
+  schema_version?: string;
+  operational_layer?: string | null;
+  universe_designation?: string | null;
+  created_at?: string | null;
+  reserved_handle?: string | null;
+  username?: string | null;
+  nickname?: string | null;
+  display_name?: string | null;
+  bio?: string | null;
+  description?: string | null;
+  public_profile: Record<string, unknown>;
+}
+
+export interface PublicSearchResponse {
+  query: string;
+  identity_class: string | null;
+  count: number;
+  results: PublicIdentityRecord[];
+}
 
 export interface RmasinConfig {
   /** Registered App ID (UUID or branded string e.g. RALTECALV_APP_IDEAROT_5E8D) */
@@ -279,19 +350,58 @@ export interface RmasinIdentityClaims {
   /** Canonical Crockford Base32 RSID string (e.g. RAL7K2M9XQP4481) */
   rsid_canonical: string;
   /** Sovereign Identity Class */
-  identity_class: 'INDIVIDUAL' | 'INSTITUTION' | 'ASSET' | 'DEVICE' | 'NPC' | 'AI_AGENT' | 'CITIZEN' | string;
+  identity_class:
+    | 'CITIZEN'
+    | 'INDIVIDUAL'
+    | 'INSTITUTION'
+    | 'ASSET'
+    | 'DEVICE'
+    | 'NPC'
+    | 'NONPLAYABLECHARACTER'
+    | 'SYSTEM'
+    | 'AI_AGENT'
+    | 'AIAGENT'
+    | string;
+  /** Sovereign Identity Subclass when entity.status or profile.origin.read granted */
+  identity_subclass?: string;
+  /** Active lifecycle status when entity.status or lifecycle.status_read granted */
+  lifecycle_status?: string;
+  /** Biometric verification status when biometric.status_read granted */
+  biometric_status?: string;
   /** Verified Trust Tier */
-  trust_tier: 'TIER_1' | 'TIER_2' | 'TIER_3' | 'TIER_4' | string;
+  trust_tier: 'TIER_1' | 'TIER_2' | 'TIER_3' | 'TIER_4' | 'TIERONE' | 'TIERTWO' | 'TIERTHREE' | 'TIERFOUR' | string;
   /** Brand authority associated with the verification */
   brand?: SovereignBrand;
   /** Application ID authenticated against */
   app_id?: string;
   /** Optional sovereign country or nation of operation */
   nation_of_operation?: string;
+  /** Optional sovereign registration jurisdiction */
+  registration_jurisdiction?: string;
   /** Primary contact email if requested and consented */
   contact_email?: string | null;
-  /** Public profile claims if citizen_profile.read consented */
+  /** Claimed or reserved sovereign @handle */
+  reserved_handle?: string | null;
+  /** Visible username when PUB or profile.identity.read granted */
+  username?: string | null;
+  /** Visible nickname / display handle alias */
+  nickname?: string | null;
+  /** Visible display name */
+  display_name?: string | null;
+  /** Visible bio summary */
+  bio?: string | null;
+  /** Visible detailed description */
+  description?: string | null;
+  /** Origin entity metadata and genesis timestamp when profile.origin.read granted */
+  origin?: Record<string, unknown>;
+  /** Genesis creation timestamp */
+  created_at?: string;
+  /** Strictly PUB-visible profile fields across any entity class */
+  public_profile?: Record<string, unknown>;
+  /** Public + consent-scoped claims for CITIZEN entities */
   citizen_profile?: Record<string, unknown>;
+  /** Public + consent-scoped claims for INSTITUTION / ASSET / AIAGENT / NPC / SYSTEM entities */
+  entity_profile?: Record<string, unknown>;
   /** Whether the Crockford Base32 checksum was verified by the enclave */
   checksum_verified: boolean;
   /** Unix timestamp in milliseconds when verification was issued */
@@ -332,8 +442,12 @@ export interface RmasinAppStoredUser {
   rsid_canonical: string;
   /** Verified Trust Tier (TIER_1 | TIER_2 | TIER_3 | TIER_4) */
   trust_tier: string;
-  /** Identity class (INDIVIDUAL | INSTITUTION | ASSET | CITIZEN | etc.) */
+  /** Identity class (CITIZEN | INSTITUTION | ASSET | AIAGENT | NONPLAYABLECHARACTER | SYSTEM) */
   identity_class: string;
+  /** Identity subclass when available */
+  identity_subclass?: string;
+  /** Lifecycle status when entity.status granted */
+  lifecycle_status?: string;
   /** Active session/consent token issued for the app */
   session_token: string;
   /** Consent token reference ID */
@@ -348,6 +462,22 @@ export interface RmasinAppStoredUser {
   contact_email?: string | null;
   /** Optional sovereign country/nation of operation */
   nation_of_operation?: string;
+  /** Public or consented username / handle */
+  username?: string | null;
+  /** Public or consented nickname */
+  nickname?: string | null;
+  /** Public or consented display name */
+  display_name?: string | null;
+  /** Public or consented bio */
+  bio?: string | null;
+  /** Public or consented description */
+  description?: string | null;
+  /** Visibility-filtered public profile fields */
+  public_profile?: Record<string, unknown>;
+  /** Consent-scoped citizen profile fields */
+  citizen_profile?: Record<string, unknown>;
+  /** Consent-scoped entity profile fields */
+  entity_profile?: Record<string, unknown>;
   /** Timestamp when user credentials were authenticated and stored */
   authenticated_at: string;
   /** Expiration timestamp of the authentication grant */
@@ -630,6 +760,8 @@ export function prepareForAppDatabase(auth: RmasinAuthResponse): RmasinAppStored
     rsid_canonical: auth.identity.rsid_canonical,
     trust_tier: auth.identity.trust_tier,
     identity_class: auth.identity.identity_class,
+    identity_subclass: auth.identity.identity_subclass,
+    lifecycle_status: auth.identity.lifecycle_status,
     session_token: auth.token || primaryTokenId,
     consent_token_id: primaryTokenId,
     brand: auth.brand || auth.identity.brand || 'RALTECALV',
@@ -637,6 +769,14 @@ export function prepareForAppDatabase(auth: RmasinAuthResponse): RmasinAppStored
     granted_scopes: auth.scopes,
     contact_email: auth.identity.contact_email ?? null,
     nation_of_operation: auth.identity.nation_of_operation,
+    username: auth.identity.username ?? auth.identity.reserved_handle ?? null,
+    nickname: auth.identity.nickname ?? auth.identity.display_name ?? null,
+    display_name: auth.identity.display_name ?? null,
+    bio: auth.identity.bio ?? null,
+    description: auth.identity.description ?? null,
+    public_profile: auth.identity.public_profile,
+    citizen_profile: auth.identity.citizen_profile,
+    entity_profile: auth.identity.entity_profile,
     authenticated_at: new Date(issuedMs).toISOString(),
     expires_at: new Date(expiresMs).toISOString(),
   };
@@ -873,8 +1013,6 @@ export class RmasinClient {
         keepalive: true,
         headers: {
           'Content-Type': 'application/json',
-          'x-rmiasin-app-id': this.config.appId,
-          'x-rmiasin-sdk-version': SDK_VERSION,
         },
         body: JSON.stringify({
           action: 'register_pkce',
@@ -1095,8 +1233,6 @@ export class RmasinClient {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-rmiasin-app-id': this.config.appId,
-        'x-rmiasin-sdk-version': SDK_VERSION,
       },
       body: JSON.stringify({
         action: 'exchange_code',
@@ -1238,7 +1374,6 @@ export class RmasinClient {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-rmiasin-sdk-version': SDK_VERSION,
         },
         body: JSON.stringify({
           action: 'record_event',
@@ -1276,7 +1411,6 @@ export class RmasinClient {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-rmiasin-sdk-version': SDK_VERSION,
         },
         body: JSON.stringify({ action: 'verify', rsid, sdk_version: SDK_VERSION }),
       });
@@ -1324,7 +1458,6 @@ export class RmasinClient {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-rmiasin-sdk-version': SDK_VERSION,
         },
         body: JSON.stringify({
           action: 'get_metrics',
@@ -1448,8 +1581,6 @@ export class RmasinClient {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-rmiasin-app-id': this.config.appId,
-          'x-rmiasin-sdk-version': SDK_VERSION,
         },
         body: JSON.stringify({
           action: 'verify_connection',
@@ -1512,6 +1643,89 @@ export class RmasinClient {
     }
   }
 
+  /**
+   * Builds a shareable public directory URL for an RSID or @username/@handle.
+   */
+  public getShareableProfileUrl(identifier: string, baseUrl?: string): string {
+    const clean = String(identifier || '').trim().replace(/^@+/, '');
+    const origin = (baseUrl || this.config.portalUrl || OFFICIAL_PORTAL_URL).replace(/\/+$/, '');
+    if (!clean) return `${origin}/directory`;
+    return `${origin}/u/${encodeURIComponent(clean)}`;
+  }
+
+  /**
+   * Fetches strictly PUB-visible public dossier data for any Citizen, Institution,
+   * Asset, AI Agent, NPC, or System by RSID or @username / reserved handle.
+   * No API secret is required; PRV/ADM/CON-only fields are never returned.
+   */
+  public async getPublicProfile(identifier: string): Promise<PublicIdentityRecord | null> {
+    const clean = String(identifier || '').trim();
+    if (!clean) return null;
+    try {
+      const response = await fetchWithTimeout(this.config.apiUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          action: 'public_profile',
+          identifier: clean,
+          app_id: this.config.appId,
+          sdk_version: SDK_VERSION,
+        }),
+      });
+      if (!response.ok) return null;
+      const data = (await response.json()) as Record<string, unknown>;
+      if (!data || data.found !== true) return null;
+      return data as unknown as PublicIdentityRecord;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Searches the Sovereign Public Directory by RSID, @username, entity name,
+   * or bio keyword across all 6 entity classes. Returns only PUB-visible fields.
+   */
+  public async searchPublicProfiles(
+    query = '',
+    options?: { identityClass?: string; limit?: number }
+  ): Promise<PublicSearchResponse> {
+    const empty: PublicSearchResponse = {
+      query,
+      identity_class: options?.identityClass ?? null,
+      count: 0,
+      results: [],
+    };
+    try {
+      const response = await fetchWithTimeout(this.config.apiUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          action: 'public_search',
+          query,
+          identity_class: options?.identityClass ?? null,
+          limit: options?.limit ?? 24,
+          app_id: this.config.appId,
+          sdk_version: SDK_VERSION,
+        }),
+      });
+      if (!response.ok) return empty;
+      const data = (await response.json()) as Record<string, unknown>;
+      const results = Array.isArray(data?.results) ? (data.results as PublicIdentityRecord[]) : [];
+      return {
+        query: String(data?.query ?? query),
+        identity_class: typeof data?.identity_class === 'string' ? data.identity_class : options?.identityClass ?? null,
+        count: Number(data?.count ?? results.length),
+        results,
+      };
+    } catch {
+      return empty;
+    }
+  }
+
   private normalizeAuthResponse(raw: Partial<RmasinAuthResponse>): RmasinAuthResponse {
     const issuedMs = normalizeEpochMs(raw.identity?.issued_at) ?? Date.now();
     const resolvedExpiresMs = resolveSessionExpiresAtMs(raw);
@@ -1536,12 +1750,26 @@ export class RmasinClient {
         rsid_display: String(raw.identity?.rsid_display || ''),
         rsid_canonical: String(raw.identity?.rsid_canonical || ''),
         identity_class: String(raw.identity?.identity_class || 'CITIZEN'),
+        identity_subclass: raw.identity?.identity_subclass,
+        lifecycle_status: raw.identity?.lifecycle_status,
+        biometric_status: raw.identity?.biometric_status,
         trust_tier: String(raw.identity?.trust_tier || 'TIER_1'),
         brand: raw.identity?.brand || raw.brand || this.config.brand,
         app_id: raw.identity?.app_id || raw.app_id || this.config.appId,
         nation_of_operation: raw.identity?.nation_of_operation,
+        registration_jurisdiction: raw.identity?.registration_jurisdiction,
         contact_email: raw.identity?.contact_email ?? null,
+        reserved_handle: raw.identity?.reserved_handle ?? null,
+        username: raw.identity?.username ?? raw.identity?.reserved_handle ?? null,
+        nickname: raw.identity?.nickname ?? raw.identity?.display_name ?? null,
+        display_name: raw.identity?.display_name ?? null,
+        bio: raw.identity?.bio ?? null,
+        description: raw.identity?.description ?? null,
+        origin: raw.identity?.origin,
+        created_at: raw.identity?.created_at,
+        public_profile: raw.identity?.public_profile,
         citizen_profile: raw.identity?.citizen_profile,
+        entity_profile: raw.identity?.entity_profile,
         checksum_verified: Boolean(raw.identity?.checksum_verified ?? true),
         issued_at: issuedMs,
         expires_at: expiresMs,
@@ -1626,21 +1854,27 @@ export class RmasinClient {
   }
 }
 
-const KNOWN_RSID_PREFIXES = ['RAI0', 'RAC1', 'RAL', 'RMI', 'CEL'] as const;
+const DYNAMIC_RSID_PREFIX_RE = /^RA[CNIASG][0-9]/;
+const LEGACY_RSID_PREFIXES = ['RAL', 'RMI', 'CEL'] as const;
 const CROCKFORD_BODY_RE = /^[0123456789ABCDEFGHJKMNPQRSTVWXYZ]+$/;
 
 /**
- * Universal RSID validator supporting recognized institutional/civil prefixes
- * (RAI0, RAC1, RAL, RMI, CEL) and 16-character Crockford Base32 bodies.
+ * Universal RSID validator supporting dynamic class prefixes
+ * (RAI0-RAI9, RAC0-RAC9, RAN*, RAA*, RAS*, RAG*), legacy prefixes
+ * (RAL, RMI, CEL), and Crockford Base32 bodies.
  */
 export function validateRsidFormat(rsid: string): boolean {
   if (!rsid || typeof rsid !== 'string') return false;
   const clean = rsid.trim().toUpperCase().replace(/[\s-]+/g, '');
   if (clean.length !== 16 || !/^[0-9A-Z]{16}$/.test(clean)) return false;
 
-  const matchedPrefix = KNOWN_RSID_PREFIXES.find((p) => clean.startsWith(p));
-  if (matchedPrefix) {
-    return CROCKFORD_BODY_RE.test(clean.slice(matchedPrefix.length));
+  if (DYNAMIC_RSID_PREFIX_RE.test(clean)) {
+    return CROCKFORD_BODY_RE.test(clean.slice(4));
+  }
+
+  const matchedLegacyPrefix = LEGACY_RSID_PREFIXES.find((p) => clean.startsWith(p));
+  if (matchedLegacyPrefix) {
+    return CROCKFORD_BODY_RE.test(clean.slice(matchedLegacyPrefix.length));
   }
   return CROCKFORD_BODY_RE.test(clean);
 }
@@ -1655,7 +1889,9 @@ export const DATABASE_SCHEMAS = {
   rsid_display VARCHAR(32) NOT NULL,
   rsid_canonical VARCHAR(32) NOT NULL,
   trust_tier VARCHAR(16) NOT NULL DEFAULT 'TIER_1',
-  identity_class VARCHAR(32) NOT NULL DEFAULT 'INDIVIDUAL',
+  identity_class VARCHAR(32) NOT NULL DEFAULT 'CITIZEN',
+  identity_subclass VARCHAR(64),
+  lifecycle_status VARCHAR(64),
   brand VARCHAR(32) NOT NULL DEFAULT 'RALTECALV',
   app_id VARCHAR(64) NOT NULL,
   session_token TEXT,
@@ -1663,6 +1899,12 @@ export const DATABASE_SCHEMAS = {
   granted_scopes JSONB DEFAULT '[]'::jsonb,
   contact_email VARCHAR(255),
   nation_of_operation VARCHAR(64),
+  username VARCHAR(64),
+  nickname VARCHAR(128),
+  display_name VARCHAR(128),
+  bio TEXT,
+  description TEXT,
+  profile_data JSONB DEFAULT '{}'::jsonb,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   last_login_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -1670,7 +1912,8 @@ export const DATABASE_SCHEMAS = {
 -- Recommended indexes for high-throughput sovereign lookups
 CREATE INDEX IF NOT EXISTS idx_app_users_rmiasin_id ON app_users(rmiasin_identity_id);
 CREATE INDEX IF NOT EXISTS idx_app_users_rsid_canonical ON app_users(rsid_canonical);
-CREATE INDEX IF NOT EXISTS idx_app_users_app_id ON app_users(app_id);`,
+CREATE INDEX IF NOT EXISTS idx_app_users_app_id ON app_users(app_id);
+CREATE INDEX IF NOT EXISTS idx_app_users_username ON app_users(username);`,
 
   prisma: `model AppUser {
   id                 String    @id @default(uuid())
@@ -1678,7 +1921,9 @@ CREATE INDEX IF NOT EXISTS idx_app_users_app_id ON app_users(app_id);`,
   rsidDisplay        String    @map("rsid_display")
   rsidCanonical      String    @map("rsid_canonical")
   trustTier          String    @default("TIER_1") @map("trust_tier")
-  identityClass      String    @default("INDIVIDUAL") @map("identity_class")
+  identityClass      String    @default("CITIZEN") @map("identity_class")
+  identitySubclass   String?   @map("identity_subclass")
+  lifecycleStatus    String?   @map("lifecycle_status")
   brand              String    @default("RALTECALV")
   appId              String    @map("app_id")
   sessionToken       String?   @map("session_token")
@@ -1686,6 +1931,12 @@ CREATE INDEX IF NOT EXISTS idx_app_users_app_id ON app_users(app_id);`,
   grantedScopes      Json      @default("[]") @map("granted_scopes")
   contactEmail       String?   @map("contact_email")
   nationOfOperation  String?   @map("nation_of_operation")
+  username           String?   @map("username")
+  nickname           String?   @map("nickname")
+  displayName        String?   @map("display_name")
+  bio                String?   @map("bio")
+  description        String?   @map("description")
+  profileData        Json      @default("{}") @map("profile_data")
   createdAt          DateTime  @default(now()) @map("created_at")
   lastLoginAt        DateTime  @default(now()) @map("last_login_at")
 
@@ -1700,7 +1951,9 @@ export const appUsers = pgTable('app_users', {
   rsidDisplay: varchar('rsid_display', { length: 32 }).notNull(),
   rsidCanonical: varchar('rsid_canonical', { length: 32 }).notNull(),
   trustTier: varchar('trust_tier', { length: 16 }).notNull().default('TIER_1'),
-  identityClass: varchar('identity_class', { length: 32 }).notNull().default('INDIVIDUAL'),
+  identityClass: varchar('identity_class', { length: 32 }).notNull().default('CITIZEN'),
+  identitySubclass: varchar('identity_subclass', { length: 64 }),
+  lifecycleStatus: varchar('lifecycle_status', { length: 64 }),
   brand: varchar('brand', { length: 32 }).notNull().default('RALTECALV'),
   appId: varchar('app_id', { length: 64 }).notNull(),
   sessionToken: text('session_token'),
@@ -1708,6 +1961,12 @@ export const appUsers = pgTable('app_users', {
   grantedScopes: jsonb('granted_scopes').default([]),
   contactEmail: varchar('contact_email', { length: 255 }),
   nationOfOperation: varchar('nation_of_operation', { length: 64 }),
+  username: varchar('username', { length: 64 }),
+  nickname: varchar('nickname', { length: 128 }),
+  displayName: varchar('display_name', { length: 128 }),
+  bio: text('bio'),
+  description: text('description'),
+  profileData: jsonb('profile_data').default({}),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
   lastLoginAt: timestamp('last_login_at', { withTimezone: true }).defaultNow(),
 });`,
@@ -1719,7 +1978,9 @@ const AppUserSchema = new Schema({
   rsid_display: { type: String, required: true },
   rsid_canonical: { type: String, required: true, index: true },
   trust_tier: { type: String, default: 'TIER_1' },
-  identity_class: { type: String, default: 'INDIVIDUAL' },
+  identity_class: { type: String, default: 'CITIZEN' },
+  identity_subclass: { type: String },
+  lifecycle_status: { type: String },
   brand: { type: String, default: 'RALTECALV' },
   app_id: { type: String, required: true, index: true },
   session_token: { type: String },
@@ -1727,6 +1988,12 @@ const AppUserSchema = new Schema({
   granted_scopes: [{ type: String }],
   contact_email: { type: String },
   nation_of_operation: { type: String },
+  username: { type: String, index: true },
+  nickname: { type: String },
+  display_name: { type: String },
+  bio: { type: String },
+  description: { type: String },
+  profile_data: { type: Schema.Types.Mixed, default: {} },
   authenticated_at: { type: Date, default: Date.now },
   last_login_at: { type: Date, default: Date.now },
 });
@@ -1739,7 +2006,7 @@ export const AppUser = mongoose.models.AppUser || mongoose.model('AppUser', AppU
  */
 export const INTEGRATION_GUIDE = {
   title: 'Log In with RMASIN Integration Guide',
-  version: 'Schema 0300 · Protocol 5.0.1',
+  version: 'Schema 0300 · Protocol 5.1.0',
   portal_url: 'https://rmiasin.raltecalv.com',
   steps: [
     {

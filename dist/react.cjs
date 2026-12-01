@@ -8,7 +8,8 @@
 
 
 
-var _chunkZFOIKRT4cjs = require('./chunk-ZFOIKRT4.cjs');
+
+var _chunkUCALJZEKcjs = require('./chunk-UCALJZEK.cjs');
 
 // src/react.tsx
 
@@ -26,7 +27,7 @@ var RmasinAuthContext = _react.createContext.call(void 0, null);
 function useRmasinAuthController(config) {
   const scopesKey = (config.scopes || []).join(" ");
   const client = _react.useMemo.call(void 0, 
-    () => new (0, _chunkZFOIKRT4cjs.RmasinClient)({
+    () => new (0, _chunkUCALJZEKcjs.RmasinClient)({
       appId: config.appId,
       brand: config.brand,
       portalUrl: config.portalUrl,
@@ -65,7 +66,7 @@ function useRmasinAuthController(config) {
     let timer;
     const active = client.getSession();
     if (active) {
-      const expiresAtMs = _chunkZFOIKRT4cjs.resolveSessionExpiresAtMs.call(void 0, active);
+      const expiresAtMs = _chunkUCALJZEKcjs.resolveSessionExpiresAtMs.call(void 0, active);
       if (expiresAtMs !== null) {
         const remaining = expiresAtMs - Date.now();
         if (remaining <= 0) {
@@ -97,7 +98,7 @@ function useRmasinAuthController(config) {
     };
     if (typeof window !== "undefined") {
       window.addEventListener("storage", onStorage);
-      window.addEventListener(_chunkZFOIKRT4cjs.SESSION_CHANGED_EVENT, onSessionChanged);
+      window.addEventListener(_chunkUCALJZEKcjs.SESSION_CHANGED_EVENT, onSessionChanged);
     }
     if (typeof document !== "undefined") {
       document.addEventListener("visibilitychange", onVisibility);
@@ -106,7 +107,7 @@ function useRmasinAuthController(config) {
       if (timer) clearTimeout(timer);
       if (typeof window !== "undefined") {
         window.removeEventListener("storage", onStorage);
-        window.removeEventListener(_chunkZFOIKRT4cjs.SESSION_CHANGED_EVENT, onSessionChanged);
+        window.removeEventListener(_chunkUCALJZEKcjs.SESSION_CHANGED_EVENT, onSessionChanged);
       }
       if (typeof document !== "undefined") {
         document.removeEventListener("visibilitychange", onVisibility);
@@ -190,6 +191,18 @@ function useRmasinAuthController(config) {
     },
     [client]
   );
+  const getPublicProfile = _react.useCallback.call(void 0, 
+    (identifier) => {
+      return client.getPublicProfile(identifier);
+    },
+    [client]
+  );
+  const searchPublicProfiles = _react.useCallback.call(void 0, 
+    (query, options) => {
+      return client.searchPublicProfiles(query, options);
+    },
+    [client]
+  );
   return {
     client,
     session,
@@ -203,6 +216,8 @@ function useRmasinAuthController(config) {
     logout,
     verifyConnection,
     verifyRsid,
+    getPublicProfile,
+    searchPublicProfiles,
     recordTelemetryEvent,
     getMetrics
   };
@@ -370,5 +385,6 @@ var RmasinLoginButton = ({
 
 
 
-exports.DATABASE_SCHEMAS = _chunkZFOIKRT4cjs.DATABASE_SCHEMAS; exports.INTEGRATION_GUIDE = _chunkZFOIKRT4cjs.INTEGRATION_GUIDE; exports.RmasinAuthProvider = RmasinAuthProvider; exports.RmasinClient = _chunkZFOIKRT4cjs.RmasinClient; exports.RmasinLoginButton = RmasinLoginButton; exports.SDK_VERSION = _chunkZFOIKRT4cjs.SDK_VERSION; exports.SESSION_CHANGED_EVENT = _chunkZFOIKRT4cjs.SESSION_CHANGED_EVENT; exports.SOVEREIGN_GATEWAYS = _chunkZFOIKRT4cjs.SOVEREIGN_GATEWAYS; exports.prepareForAppDatabase = _chunkZFOIKRT4cjs.prepareForAppDatabase; exports.resolveSessionExpiresAtMs = _chunkZFOIKRT4cjs.resolveSessionExpiresAtMs; exports.useRmasinAuth = useRmasinAuth; exports.validateRsidFormat = _chunkZFOIKRT4cjs.validateRsidFormat;
+
+exports.DATABASE_SCHEMAS = _chunkUCALJZEKcjs.DATABASE_SCHEMAS; exports.INTEGRATION_GUIDE = _chunkUCALJZEKcjs.INTEGRATION_GUIDE; exports.RmasinAuthProvider = RmasinAuthProvider; exports.RmasinClient = _chunkUCALJZEKcjs.RmasinClient; exports.RmasinLoginButton = RmasinLoginButton; exports.SDK_VERSION = _chunkUCALJZEKcjs.SDK_VERSION; exports.SESSION_CHANGED_EVENT = _chunkUCALJZEKcjs.SESSION_CHANGED_EVENT; exports.SOVEREIGN_CONSENT_SCOPES = _chunkUCALJZEKcjs.SOVEREIGN_CONSENT_SCOPES; exports.SOVEREIGN_GATEWAYS = _chunkUCALJZEKcjs.SOVEREIGN_GATEWAYS; exports.prepareForAppDatabase = _chunkUCALJZEKcjs.prepareForAppDatabase; exports.resolveSessionExpiresAtMs = _chunkUCALJZEKcjs.resolveSessionExpiresAtMs; exports.useRmasinAuth = useRmasinAuth; exports.validateRsidFormat = _chunkUCALJZEKcjs.validateRsidFormat;
 //# sourceMappingURL=react.cjs.map

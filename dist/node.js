@@ -1,6 +1,7 @@
 import {
   DATABASE_SCHEMAS,
   INTEGRATION_GUIDE,
+  SOVEREIGN_CONSENT_SCOPES,
   SOVEREIGN_GATEWAYS,
   detectAppIdBrand,
   detectAppIdBrandOrNull,
@@ -13,10 +14,10 @@ import {
   sha256HexSync,
   validateApiKeyFormat,
   validateRsidFormat
-} from "./chunk-N6MBAW7U.js";
+} from "./chunk-OGY6PVAM.js";
 
 // src/node.ts
-var SDK_VERSION = "5.0.1";
+var SDK_VERSION = "5.1.0";
 var DEFAULT_PORTAL_URL = "https://rmiasin.raltecalv.com";
 var DEFAULT_API_URL = "https://axabpwxfvqsjpyvevaeg.supabase.co/functions/v1/extension-api";
 var DEFAULT_TOKEN_CACHE_TTL_MS = 1e4;
@@ -83,13 +84,25 @@ var RmasinServer = class {
       rsid_display: rsidDisplay,
       rsid_canonical: rsidCanonical,
       trust_tier: String(prof.trust_tier || "TIER_1"),
-      identity_class: String(prof.identity_class || "INDIVIDUAL"),
+      identity_class: String(prof.identity_class || "CITIZEN"),
+      identity_subclass: typeof prof.identity_subclass === "string" ? prof.identity_subclass : void 0,
+      lifecycle_status: typeof prof.lifecycle_status === "string" ? prof.lifecycle_status : void 0,
       brand: String(verification.brand || this.config.brand),
       app_id: String(verification.app_id || this.config.appId),
       granted_scopes: (verification.scopes || []).map(String),
       contact_email: typeof prof.contact_email === "string" ? prof.contact_email : null,
       nation_of_operation: typeof prof.nation_of_operation === "string" ? prof.nation_of_operation : void 0,
-      profile_data: { ...prof, citizen_profile: verification.citizen_profile },
+      username: typeof prof.username === "string" ? prof.username : typeof prof.reserved_handle === "string" ? prof.reserved_handle : null,
+      nickname: typeof prof.nickname === "string" ? prof.nickname : typeof prof.display_name === "string" ? prof.display_name : null,
+      display_name: typeof prof.display_name === "string" ? prof.display_name : null,
+      bio: typeof prof.bio === "string" ? prof.bio : null,
+      description: typeof prof.description === "string" ? prof.description : null,
+      profile_data: {
+        ...prof,
+        public_profile: verification.public_profile,
+        citizen_profile: verification.citizen_profile,
+        entity_profile: verification.entity_profile
+      },
       verified_at: (/* @__PURE__ */ new Date()).toISOString()
     };
   }
@@ -342,7 +355,9 @@ var RmasinServer = class {
         brand: this.config.brand,
         scopes: Array.isArray(data.scopes) ? data.scopes : [],
         profile: prof,
+        public_profile: typeof data.public_profile === "object" && data.public_profile !== null ? data.public_profile : typeof prof.public_profile === "object" && prof.public_profile !== null ? prof.public_profile : void 0,
         citizen_profile: typeof data.citizen_profile === "object" && data.citizen_profile !== null ? data.citizen_profile : void 0,
+        entity_profile: typeof data.entity_profile === "object" && data.entity_profile !== null ? data.entity_profile : void 0,
         issued_at: issuedAtMs ?? void 0,
         expires_at: expiresAtMs ?? void 0,
         expired: false,
@@ -554,7 +569,9 @@ var RmasinServer = class {
           brand: verification.brand || this.config.brand,
           scopes: verification.scopes || [],
           profile: verification.profile,
+          public_profile: verification.public_profile,
           citizen_profile: verification.citizen_profile,
+          entity_profile: verification.entity_profile,
           expires_at: verification.expires_at,
           latency_ms: verification.latency_ms
         };
@@ -564,6 +581,76 @@ var RmasinServer = class {
       }
     };
   }
+  /**
+   * Resolves a strictly PUB-visible profile dossier across Citizens, Institutions,
+   * Assets, AI Agents, NPCs, and Systems by RSID or @username / handle.
+   */
+  async getPublicProfile(identifier) {
+    const clean = String(identifier || "").trim();
+    if (!clean) return null;
+    try {
+      const response = await fetchWithTimeout(this.config.apiUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-rmiasin-app-id": this.config.appId,
+          "x-rmiasin-sdk-version": SDK_VERSION
+        },
+        body: JSON.stringify({
+          action: "public_profile",
+          identifier: clean,
+          app_id: this.config.appId,
+          sdk_version: SDK_VERSION
+        })
+      });
+      if (!response.ok) return null;
+      const data = await response.json();
+      if (!data || data.found !== true) return null;
+      return data;
+    } catch {
+      return null;
+    }
+  }
+  /**
+   * Searches the Sovereign Public Directory across all 6 entity classes.
+   */
+  async searchPublicProfiles(query = "", options) {
+    const empty = {
+      query,
+      identity_class: options?.identityClass ?? null,
+      count: 0,
+      results: []
+    };
+    try {
+      const response = await fetchWithTimeout(this.config.apiUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-rmiasin-app-id": this.config.appId,
+          "x-rmiasin-sdk-version": SDK_VERSION
+        },
+        body: JSON.stringify({
+          action: "public_search",
+          query,
+          identity_class: options?.identityClass ?? null,
+          limit: options?.limit ?? 24,
+          app_id: this.config.appId,
+          sdk_version: SDK_VERSION
+        })
+      });
+      if (!response.ok) return empty;
+      const data = await response.json();
+      const results = Array.isArray(data?.results) ? data.results : [];
+      return {
+        query: String(data?.query ?? query),
+        identity_class: typeof data?.identity_class === "string" ? data.identity_class : options?.identityClass ?? null,
+        count: Number(data?.count ?? results.length),
+        results
+      };
+    } catch {
+      return empty;
+    }
+  }
 };
 export {
   DATABASE_SCHEMAS,
@@ -572,6 +659,7 @@ export {
   INTEGRATION_GUIDE,
   RmasinServer,
   SDK_VERSION,
+  SOVEREIGN_CONSENT_SCOPES,
   SOVEREIGN_GATEWAYS,
   detectAppIdBrand,
   detectAppIdBrandOrNull,

@@ -4,11 +4,12 @@ import {
   RmasinClient,
   SDK_VERSION,
   SESSION_CHANGED_EVENT,
+  SOVEREIGN_CONSENT_SCOPES,
   SOVEREIGN_GATEWAYS,
   prepareForAppDatabase,
   resolveSessionExpiresAtMs,
   validateRsidFormat
-} from "./chunk-N6MBAW7U.js";
+} from "./chunk-OGY6PVAM.js";
 
 // src/react.tsx
 import {
@@ -190,6 +191,18 @@ function useRmasinAuthController(config) {
     },
     [client]
   );
+  const getPublicProfile = useCallback(
+    (identifier) => {
+      return client.getPublicProfile(identifier);
+    },
+    [client]
+  );
+  const searchPublicProfiles = useCallback(
+    (query, options) => {
+      return client.searchPublicProfiles(query, options);
+    },
+    [client]
+  );
   return {
     client,
     session,
@@ -203,6 +216,8 @@ function useRmasinAuthController(config) {
     logout,
     verifyConnection,
     verifyRsid,
+    getPublicProfile,
+    searchPublicProfiles,
     recordTelemetryEvent,
     getMetrics
   };
@@ -365,6 +380,7 @@ export {
   RmasinLoginButton,
   SDK_VERSION,
   SESSION_CHANGED_EVENT,
+  SOVEREIGN_CONSENT_SCOPES,
   SOVEREIGN_GATEWAYS,
   prepareForAppDatabase,
   resolveSessionExpiresAtMs,

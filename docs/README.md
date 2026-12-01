@@ -1,27 +1,29 @@
 # RMIASIN Auth SDK — Developer Documentation
 
-Public developer documentation for [`@rmiasin/auth-sdk`](https://www.npmjs.com/package/@rmiasin/auth-sdk) v5.0.1.
+Public developer documentation for [`@rmiasin/auth-sdk`](https://www.npmjs.com/package/@rmiasin/auth-sdk) **v5.1.0**.
 
-The SDK provides RMIASIN authentication, consent handling, and verification helpers. It does **not** create or register identities. Identity holders should use the [official RMIASIN portal](https://rmiasin.raltecalv.com/).
+The SDK implements **"Log In with RMASIN"**: sovereign Single Sign-On (SSO), RFC 7636 `S256` PKCE consent flows, server-side consent verification, Crockford Base32 RSID validation, and unauthenticated Public Directory lookups across all 6 entity classes (`CITIZEN`, `INSTITUTION`, `ASSET`, `AIAGENT`, `NONPLAYABLECHARACTER`, `SYSTEM`).
+
+It does **not** mint, create, or modify identities (use the [official RMIASIN portal](https://rmiasin.raltecalv.com/) for registration), and it does **not** include game-engine NPC RSPEARE integrations (those ship as separate engine adapters).
 
 ## Guides
 
-- [Quickstart](quickstart.md) — register an application, install the package, and configure credentials.
-- [React integration](react.md) — `<RmasinAuthProvider>`, login button, hook, and browser client.
-- [Node.js integration](node.md) — verify consent tokens, protect routes, and persist app users.
-- [Brand gateways and API reference](gateways-and-api.md) — gateway mapping, key formats, and public exports.
-- [RMIASIN Schema 0300](schema-0300.md) — 40-segment protocol reference.
+- [Quickstart](quickstart.md) — Register an app, configure env vars, add login on the client, verify on the server, and persist `app_users`.
+- [React integration](react.md) — `<RmasinAuthProvider>`, `<RmasinLoginButton>`, `useRmasinAuth()`, `RmasinClient`, redirect coalescing, and cross-tab sync.
+- [Node.js integration](node.md) — `RmasinServer`, `verifyConsentToken()`, `exchangeAuthorizationCode()`, `middleware()`, SHA-256 caching, and `toAppDatabaseRecord()`.
+- [Brand gateways and API reference](gateways-and-api.md) — Brand namespaces, CORS-safe browser transport, RSID prefix rules, all 20 scopes, and every export.
+- [RMIASIN Schema 0300](schema-0300.md) — 40-segment identity specification reference.
 
 ## Package entry points
 
-```text
-@rmiasin/auth-sdk         Universal and browser client
-@rmiasin/auth-sdk/react   React provider, login button, and hook
-@rmiasin/auth-sdk/node    Node.js server verification
-```
+| Entry point | Runtime | Main exports |
+| :--- | :--- | :--- |
+| `@rmiasin/auth-sdk` | Browser / Universal | `RmasinClient`, `validateRsidFormat`, `SOVEREIGN_CONSENT_SCOPES`, `DATABASE_SCHEMAS`, `SOVEREIGN_GATEWAYS`, TTL & crypto helpers |
+| `@rmiasin/auth-sdk/react` | React 18+ | `<RmasinAuthProvider>`, `<RmasinLoginButton>`, `useRmasinAuth()`, plus core helpers |
+| `@rmiasin/auth-sdk/node` | Node.js 18+ | `RmasinServer`, `VerifyTokenResult`, `RmasinMiddlewareUser`, plus core helpers |
 
-SDK/Protocol version 5.0.1 and RMIASIN identity schema version 0300 are separate version numbers.
+SDK/Protocol version (`5.1.0`) and RMIASIN identity schema version (`0300`) are independent version numbers.
 
 ## Public repository boundary
 
-This folder contains static Markdown documentation only. It is not imported by the SDK, included in the npm package allowlist, or used by the build. Do not put credentials, private portal source, user records, or deployment secrets here.
+This folder contains static Markdown documentation only. It is not imported by the SDK, included in the npm `files` allowlist, or used by the build. Never commit API keys, secrets, or user records here.

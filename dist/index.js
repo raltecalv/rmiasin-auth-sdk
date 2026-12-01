@@ -8,6 +8,7 @@ import {
   RmasinClient,
   SDK_VERSION,
   SESSION_CHANGED_EVENT,
+  SOVEREIGN_CONSENT_SCOPES,
   SOVEREIGN_GATEWAYS,
   UUID_REGEX,
   buildRegisteredAppsPublicRestFilter,
@@ -25,7 +26,7 @@ import {
   toBase64Url,
   validateApiKeyFormat,
   validateRsidFormat
-} from "./chunk-N6MBAW7U.js";
+} from "./chunk-OGY6PVAM.js";
 export {
   DATABASE_SCHEMAS,
   DEFAULT_API_URL,
@@ -36,6 +37,7 @@ export {
   RmasinClient,
   SDK_VERSION,
   SESSION_CHANGED_EVENT,
+  SOVEREIGN_CONSENT_SCOPES,
   SOVEREIGN_GATEWAYS,
   UUID_REGEX,
   buildRegisteredAppsPublicRestFilter,

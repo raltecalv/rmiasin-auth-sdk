@@ -14,8 +14,8 @@
  * (identity_id, rsid_display, trust_tier, session token) in their OWN separate database
  * (e.g. PostgreSQL, Supabase, MySQL, MongoDB, SQLite).
  */
-export declare const SDK_VERSION = "5.0.1";
-export declare const PROTOCOL_VERSION = "5.0.1";
+export declare const SDK_VERSION = "5.1.0";
+export declare const PROTOCOL_VERSION = "5.1.0";
 export declare const OFFICIAL_PORTAL_URL = "https://rmiasin.raltecalv.com";
 export declare const SESSION_CHANGED_EVENT = "rmiasin:session-changed";
 export declare const UUID_REGEX: RegExp;
@@ -88,8 +88,42 @@ export interface ConnectionVerificationResult {
     error?: string;
     error_code?: string;
 }
-export type StandardConsentScope = 'identity.rsid_only' | 'trust_tier.read' | 'geography.country_only' | 'contact.email_only' | 'citizen_profile.read' | 'rchain.address.derive' | 'telemetry.events.write' | 'enclave.proof.verify';
+export type StandardConsentScope = 'identity.rsid_only' | 'identity.class_only' | 'trust_tier.read' | 'entity.status' | 'lifecycle.status_read' | 'biometric.status_read' | 'profile.identity.read' | 'contact.email_only' | 'geography.country_only' | 'profile.origin.read' | 'profile.preferences.read' | 'profile.contacts.read' | 'profile.affiliations.read' | 'profile.pearlmind.read' | 'profile.security.read' | 'citizen_profile.read' | 'rchain.address.derive' | 'telemetry.events.write' | 'enclave.proof.verify' | 'interop.federation_session';
 export type ConsentScope = StandardConsentScope | string;
+export interface SovereignConsentScopeMeta {
+    code: StandardConsentScope;
+    description: string;
+    category: 'core' | 'profile' | 'auxiliary';
+}
+export declare const SOVEREIGN_CONSENT_SCOPES: SovereignConsentScopeMeta[];
+export interface PublicIdentityRecord {
+    found?: boolean;
+    identity_id: string;
+    rsid_display: string | null;
+    rsid_canonical: string | null;
+    identity_class: string;
+    identity_subclass?: string | null;
+    trust_tier: string;
+    lifecycle_status: string;
+    is_sealed?: boolean;
+    schema_version?: string;
+    operational_layer?: string | null;
+    universe_designation?: string | null;
+    created_at?: string | null;
+    reserved_handle?: string | null;
+    username?: string | null;
+    nickname?: string | null;
+    display_name?: string | null;
+    bio?: string | null;
+    description?: string | null;
+    public_profile: Record<string, unknown>;
+}
+export interface PublicSearchResponse {
+    query: string;
+    identity_class: string | null;
+    count: number;
+    results: PublicIdentityRecord[];
+}
 export interface RmasinConfig {
     /** Registered App ID (UUID or branded string e.g. RALTECALV_APP_IDEAROT_5E8D) */
     appId: string;
@@ -114,19 +148,47 @@ export interface RmasinIdentityClaims {
     /** Canonical Crockford Base32 RSID string (e.g. RAL7K2M9XQP4481) */
     rsid_canonical: string;
     /** Sovereign Identity Class */
-    identity_class: 'INDIVIDUAL' | 'INSTITUTION' | 'ASSET' | 'DEVICE' | 'NPC' | 'AI_AGENT' | 'CITIZEN' | string;
+    identity_class: 'CITIZEN' | 'INDIVIDUAL' | 'INSTITUTION' | 'ASSET' | 'DEVICE' | 'NPC' | 'NONPLAYABLECHARACTER' | 'SYSTEM' | 'AI_AGENT' | 'AIAGENT' | string;
+    /** Sovereign Identity Subclass when entity.status or profile.origin.read granted */
+    identity_subclass?: string;
+    /** Active lifecycle status when entity.status or lifecycle.status_read granted */
+    lifecycle_status?: string;
+    /** Biometric verification status when biometric.status_read granted */
+    biometric_status?: string;
     /** Verified Trust Tier */
-    trust_tier: 'TIER_1' | 'TIER_2' | 'TIER_3' | 'TIER_4' | string;
+    trust_tier: 'TIER_1' | 'TIER_2' | 'TIER_3' | 'TIER_4' | 'TIERONE' | 'TIERTWO' | 'TIERTHREE' | 'TIERFOUR' | string;
     /** Brand authority associated with the verification */
     brand?: SovereignBrand;
     /** Application ID authenticated against */
     app_id?: string;
     /** Optional sovereign country or nation of operation */
     nation_of_operation?: string;
+    /** Optional sovereign registration jurisdiction */
+    registration_jurisdiction?: string;
     /** Primary contact email if requested and consented */
     contact_email?: string | null;
-    /** Public profile claims if citizen_profile.read consented */
+    /** Claimed or reserved sovereign @handle */
+    reserved_handle?: string | null;
+    /** Visible username when PUB or profile.identity.read granted */
+    username?: string | null;
+    /** Visible nickname / display handle alias */
+    nickname?: string | null;
+    /** Visible display name */
+    display_name?: string | null;
+    /** Visible bio summary */
+    bio?: string | null;
+    /** Visible detailed description */
+    description?: string | null;
+    /** Origin entity metadata and genesis timestamp when profile.origin.read granted */
+    origin?: Record<string, unknown>;
+    /** Genesis creation timestamp */
+    created_at?: string;
+    /** Strictly PUB-visible profile fields across any entity class */
+    public_profile?: Record<string, unknown>;
+    /** Public + consent-scoped claims for CITIZEN entities */
     citizen_profile?: Record<string, unknown>;
+    /** Public + consent-scoped claims for INSTITUTION / ASSET / AIAGENT / NPC / SYSTEM entities */
+    entity_profile?: Record<string, unknown>;
     /** Whether the Crockford Base32 checksum was verified by the enclave */
     checksum_verified: boolean;
     /** Unix timestamp in milliseconds when verification was issued */
@@ -165,8 +227,12 @@ export interface RmasinAppStoredUser {
     rsid_canonical: string;
     /** Verified Trust Tier (TIER_1 | TIER_2 | TIER_3 | TIER_4) */
     trust_tier: string;
-    /** Identity class (INDIVIDUAL | INSTITUTION | ASSET | CITIZEN | etc.) */
+    /** Identity class (CITIZEN | INSTITUTION | ASSET | AIAGENT | NONPLAYABLECHARACTER | SYSTEM) */
     identity_class: string;
+    /** Identity subclass when available */
+    identity_subclass?: string;
+    /** Lifecycle status when entity.status granted */
+    lifecycle_status?: string;
     /** Active session/consent token issued for the app */
     session_token: string;
     /** Consent token reference ID */
@@ -181,6 +247,22 @@ export interface RmasinAppStoredUser {
     contact_email?: string | null;
     /** Optional sovereign country/nation of operation */
     nation_of_operation?: string;
+    /** Public or consented username / handle */
+    username?: string | null;
+    /** Public or consented nickname */
+    nickname?: string | null;
+    /** Public or consented display name */
+    display_name?: string | null;
+    /** Public or consented bio */
+    bio?: string | null;
+    /** Public or consented description */
+    description?: string | null;
+    /** Visibility-filtered public profile fields */
+    public_profile?: Record<string, unknown>;
+    /** Consent-scoped citizen profile fields */
+    citizen_profile?: Record<string, unknown>;
+    /** Consent-scoped entity profile fields */
+    entity_profile?: Record<string, unknown>;
     /** Timestamp when user credentials were authenticated and stored */
     authenticated_at: string;
     /** Expiration timestamp of the authentication grant */
@@ -359,6 +441,24 @@ export declare class RmasinClient {
      * For server API key validation, always use RmasinServer.verifyConnection() on your backend.
      */
     verifyConnection(): Promise<ConnectionVerificationResult>;
+    /**
+     * Builds a shareable public directory URL for an RSID or @username/@handle.
+     */
+    getShareableProfileUrl(identifier: string, baseUrl?: string): string;
+    /**
+     * Fetches strictly PUB-visible public dossier data for any Citizen, Institution,
+     * Asset, AI Agent, NPC, or System by RSID or @username / reserved handle.
+     * No API secret is required; PRV/ADM/CON-only fields are never returned.
+     */
+    getPublicProfile(identifier: string): Promise<PublicIdentityRecord | null>;
+    /**
+     * Searches the Sovereign Public Directory by RSID, @username, entity name,
+     * or bio keyword across all 6 entity classes. Returns only PUB-visible fields.
+     */
+    searchPublicProfiles(query?: string, options?: {
+        identityClass?: string;
+        limit?: number;
+    }): Promise<PublicSearchResponse>;
     private normalizeAuthResponse;
     private emitSessionChanged;
     /**
@@ -383,8 +483,9 @@ export declare class RmasinClient {
     logout(): void;
 }
 /**
- * Universal RSID validator supporting recognized institutional/civil prefixes
- * (RAI0, RAC1, RAL, RMI, CEL) and 16-character Crockford Base32 bodies.
+ * Universal RSID validator supporting dynamic class prefixes
+ * (RAI0-RAI9, RAC0-RAC9, RAN*, RAA*, RAS*, RAG*), legacy prefixes
+ * (RAL, RMI, CEL), and Crockford Base32 bodies.
  */
 export declare function validateRsidFormat(rsid: string): boolean;
 /**

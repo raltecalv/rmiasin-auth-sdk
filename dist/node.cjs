@@ -13,10 +13,11 @@
 
 
 
-var _chunkZFOIKRT4cjs = require('./chunk-ZFOIKRT4.cjs');
+
+var _chunkUCALJZEKcjs = require('./chunk-UCALJZEK.cjs');
 
 // src/node.ts
-var SDK_VERSION = "5.0.1";
+var SDK_VERSION = "5.1.0";
 var DEFAULT_PORTAL_URL = "https://rmiasin.raltecalv.com";
 var DEFAULT_API_URL = "https://axabpwxfvqsjpyvevaeg.supabase.co/functions/v1/extension-api";
 var DEFAULT_TOKEN_CACHE_TTL_MS = 1e4;
@@ -28,19 +29,19 @@ var RmasinServer = (_class = class {
     if (!config.appId || !config.apiKey) {
       throw new Error("[RMASIN Server SDK] Both appId and apiKey are required for server verification.");
     }
-    const keyBrand = _chunkZFOIKRT4cjs.detectKeyBrandOrNull.call(void 0, config.apiKey);
-    const appBrand = _chunkZFOIKRT4cjs.detectAppIdBrandOrNull.call(void 0, config.appId);
+    const keyBrand = _chunkUCALJZEKcjs.detectKeyBrandOrNull.call(void 0, config.apiKey);
+    const appBrand = _chunkUCALJZEKcjs.detectAppIdBrandOrNull.call(void 0, config.appId);
     if (!config.brand && keyBrand && appBrand && keyBrand !== appBrand) {
       throw new Error(
         `[RMASIN Server SDK] Brand mismatch: API key prefix indicates ${keyBrand} while appId indicates ${appBrand}.`
       );
     }
     const detectedBrand = _nullishCoalesce(_nullishCoalesce(_nullishCoalesce(config.brand, () => ( keyBrand)), () => ( appBrand)), () => ( "RALTECALV"));
-    const keyCheck = _chunkZFOIKRT4cjs.validateApiKeyFormat.call(void 0, config.apiKey, detectedBrand);
+    const keyCheck = _chunkUCALJZEKcjs.validateApiKeyFormat.call(void 0, config.apiKey, detectedBrand);
     if (!keyCheck.valid) {
       throw new Error(`[RMASIN Server SDK] ${keyCheck.error || "Invalid API key format."}`);
     }
-    const gateway = _chunkZFOIKRT4cjs.SOVEREIGN_GATEWAYS[detectedBrand] || _chunkZFOIKRT4cjs.SOVEREIGN_GATEWAYS.RALTECALV;
+    const gateway = _chunkUCALJZEKcjs.SOVEREIGN_GATEWAYS[detectedBrand] || _chunkUCALJZEKcjs.SOVEREIGN_GATEWAYS.RALTECALV;
     this.config = {
       appId: config.appId,
       apiKey: config.apiKey,
@@ -61,7 +62,7 @@ var RmasinServer = (_class = class {
    * Returns dedicated gateway configuration for the current brand
    */
   getBrandGateway() {
-    return _chunkZFOIKRT4cjs.SOVEREIGN_GATEWAYS[this.config.brand] || _chunkZFOIKRT4cjs.SOVEREIGN_GATEWAYS.RALTECALV;
+    return _chunkUCALJZEKcjs.SOVEREIGN_GATEWAYS[this.config.brand] || _chunkUCALJZEKcjs.SOVEREIGN_GATEWAYS.RALTECALV;
   }
   /**
    * Clears in-memory verified token cache
@@ -83,13 +84,25 @@ var RmasinServer = (_class = class {
       rsid_display: rsidDisplay,
       rsid_canonical: rsidCanonical,
       trust_tier: String(prof.trust_tier || "TIER_1"),
-      identity_class: String(prof.identity_class || "INDIVIDUAL"),
+      identity_class: String(prof.identity_class || "CITIZEN"),
+      identity_subclass: typeof prof.identity_subclass === "string" ? prof.identity_subclass : void 0,
+      lifecycle_status: typeof prof.lifecycle_status === "string" ? prof.lifecycle_status : void 0,
       brand: String(verification.brand || this.config.brand),
       app_id: String(verification.app_id || this.config.appId),
       granted_scopes: (verification.scopes || []).map(String),
       contact_email: typeof prof.contact_email === "string" ? prof.contact_email : null,
       nation_of_operation: typeof prof.nation_of_operation === "string" ? prof.nation_of_operation : void 0,
-      profile_data: { ...prof, citizen_profile: verification.citizen_profile },
+      username: typeof prof.username === "string" ? prof.username : typeof prof.reserved_handle === "string" ? prof.reserved_handle : null,
+      nickname: typeof prof.nickname === "string" ? prof.nickname : typeof prof.display_name === "string" ? prof.display_name : null,
+      display_name: typeof prof.display_name === "string" ? prof.display_name : null,
+      bio: typeof prof.bio === "string" ? prof.bio : null,
+      description: typeof prof.description === "string" ? prof.description : null,
+      profile_data: {
+        ...prof,
+        public_profile: verification.public_profile,
+        citizen_profile: verification.citizen_profile,
+        entity_profile: verification.entity_profile
+      },
       verified_at: (/* @__PURE__ */ new Date()).toISOString()
     };
   }
@@ -99,7 +112,7 @@ var RmasinServer = (_class = class {
    */
   async recordTelemetryEvent(payload) {
     try {
-      const response = await _chunkZFOIKRT4cjs.fetchWithTimeout.call(void 0, this.config.apiUrl, {
+      const response = await _chunkUCALJZEKcjs.fetchWithTimeout.call(void 0, this.config.apiUrl, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -134,7 +147,7 @@ var RmasinServer = (_class = class {
    */
   async getAppMetrics() {
     try {
-      const response = await _chunkZFOIKRT4cjs.fetchWithTimeout.call(void 0, this.config.apiUrl, {
+      const response = await _chunkUCALJZEKcjs.fetchWithTimeout.call(void 0, this.config.apiUrl, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -168,7 +181,7 @@ var RmasinServer = (_class = class {
       return { valid: false, error: "Authorization code is required", error_code: "MISSING_CODE" };
     }
     try {
-      const response = await _chunkZFOIKRT4cjs.fetchWithTimeout.call(void 0, this.config.apiUrl, {
+      const response = await _chunkUCALJZEKcjs.fetchWithTimeout.call(void 0, this.config.apiUrl, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -228,7 +241,7 @@ var RmasinServer = (_class = class {
     if (!consentTokenId || typeof consentTokenId !== "string") {
       return { valid: false, error: "consent_token_id is required" };
     }
-    const cacheKey = this.config.tokenCacheTtlMs > 0 ? _chunkZFOIKRT4cjs.sha256HexSync.call(void 0, `${this.config.appId}:${consentTokenId}`) : null;
+    const cacheKey = this.config.tokenCacheTtlMs > 0 ? _chunkUCALJZEKcjs.sha256HexSync.call(void 0, `${this.config.appId}:${consentTokenId}`) : null;
     if (cacheKey) {
       const cached = this.verificationCache.get(cacheKey);
       if (cached) {
@@ -241,7 +254,7 @@ var RmasinServer = (_class = class {
     const start = Date.now();
     try {
       const endpoint = this.config.apiUrl;
-      const response = await _chunkZFOIKRT4cjs.fetchWithTimeout.call(void 0, endpoint, {
+      const response = await _chunkUCALJZEKcjs.fetchWithTimeout.call(void 0, endpoint, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -296,8 +309,8 @@ var RmasinServer = (_class = class {
           error_code: "INVALID_GATEWAY_RESPONSE"
         };
       }
-      const expiresAtMs = _chunkZFOIKRT4cjs.normalizeEpochMs.call(void 0, data.expires_at);
-      const issuedAtMs = _chunkZFOIKRT4cjs.normalizeEpochMs.call(void 0, data.issued_at);
+      const expiresAtMs = _chunkUCALJZEKcjs.normalizeEpochMs.call(void 0, data.expires_at);
+      const issuedAtMs = _chunkUCALJZEKcjs.normalizeEpochMs.call(void 0, data.issued_at);
       const isExpired = expiresAtMs !== null && Date.now() >= expiresAtMs;
       if (data.valid === false || typeof data.error === "string" || typeof data.identity_id !== "string" || !data.identity_id || isExpired) {
         const errMsg = isExpired ? "CONSENT_TOKEN_EXPIRED" : typeof data.error === "string" ? data.error : "Invalid or expired consent token payload";
@@ -342,7 +355,9 @@ var RmasinServer = (_class = class {
         brand: this.config.brand,
         scopes: Array.isArray(data.scopes) ? data.scopes : [],
         profile: prof,
+        public_profile: typeof data.public_profile === "object" && data.public_profile !== null ? data.public_profile : typeof prof.public_profile === "object" && prof.public_profile !== null ? prof.public_profile : void 0,
         citizen_profile: typeof data.citizen_profile === "object" && data.citizen_profile !== null ? data.citizen_profile : void 0,
+        entity_profile: typeof data.entity_profile === "object" && data.entity_profile !== null ? data.entity_profile : void 0,
         issued_at: _nullishCoalesce(issuedAtMs, () => ( void 0)),
         expires_at: _nullishCoalesce(expiresAtMs, () => ( void 0)),
         expired: false,
@@ -388,7 +403,7 @@ var RmasinServer = (_class = class {
   async verifyRsid(rsid) {
     try {
       const endpoint = this.config.apiUrl;
-      const response = await _chunkZFOIKRT4cjs.fetchWithTimeout.call(void 0, endpoint, {
+      const response = await _chunkUCALJZEKcjs.fetchWithTimeout.call(void 0, endpoint, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -436,7 +451,7 @@ var RmasinServer = (_class = class {
     const startTime = Date.now();
     const endpoint = this.config.apiUrl;
     try {
-      const response = await _chunkZFOIKRT4cjs.fetchWithTimeout.call(void 0, endpoint, {
+      const response = await _chunkUCALJZEKcjs.fetchWithTimeout.call(void 0, endpoint, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -554,7 +569,9 @@ var RmasinServer = (_class = class {
           brand: verification.brand || this.config.brand,
           scopes: verification.scopes || [],
           profile: verification.profile,
+          public_profile: verification.public_profile,
           citizen_profile: verification.citizen_profile,
+          entity_profile: verification.entity_profile,
           expires_at: verification.expires_at,
           latency_ms: verification.latency_ms
         };
@@ -563,6 +580,76 @@ var RmasinServer = (_class = class {
         return next(err);
       }
     };
+  }
+  /**
+   * Resolves a strictly PUB-visible profile dossier across Citizens, Institutions,
+   * Assets, AI Agents, NPCs, and Systems by RSID or @username / handle.
+   */
+  async getPublicProfile(identifier) {
+    const clean = String(identifier || "").trim();
+    if (!clean) return null;
+    try {
+      const response = await _chunkUCALJZEKcjs.fetchWithTimeout.call(void 0, this.config.apiUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-rmiasin-app-id": this.config.appId,
+          "x-rmiasin-sdk-version": SDK_VERSION
+        },
+        body: JSON.stringify({
+          action: "public_profile",
+          identifier: clean,
+          app_id: this.config.appId,
+          sdk_version: SDK_VERSION
+        })
+      });
+      if (!response.ok) return null;
+      const data = await response.json();
+      if (!data || data.found !== true) return null;
+      return data;
+    } catch (e9) {
+      return null;
+    }
+  }
+  /**
+   * Searches the Sovereign Public Directory across all 6 entity classes.
+   */
+  async searchPublicProfiles(query = "", options) {
+    const empty = {
+      query,
+      identity_class: _nullishCoalesce(_optionalChain([options, 'optionalAccess', _3 => _3.identityClass]), () => ( null)),
+      count: 0,
+      results: []
+    };
+    try {
+      const response = await _chunkUCALJZEKcjs.fetchWithTimeout.call(void 0, this.config.apiUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-rmiasin-app-id": this.config.appId,
+          "x-rmiasin-sdk-version": SDK_VERSION
+        },
+        body: JSON.stringify({
+          action: "public_search",
+          query,
+          identity_class: _nullishCoalesce(_optionalChain([options, 'optionalAccess', _4 => _4.identityClass]), () => ( null)),
+          limit: _nullishCoalesce(_optionalChain([options, 'optionalAccess', _5 => _5.limit]), () => ( 24)),
+          app_id: this.config.appId,
+          sdk_version: SDK_VERSION
+        })
+      });
+      if (!response.ok) return empty;
+      const data = await response.json();
+      const results = Array.isArray(_optionalChain([data, 'optionalAccess', _6 => _6.results])) ? data.results : [];
+      return {
+        query: String(_nullishCoalesce(_optionalChain([data, 'optionalAccess', _7 => _7.query]), () => ( query))),
+        identity_class: typeof _optionalChain([data, 'optionalAccess', _8 => _8.identity_class]) === "string" ? data.identity_class : _nullishCoalesce(_optionalChain([options, 'optionalAccess', _9 => _9.identityClass]), () => ( null)),
+        count: Number(_nullishCoalesce(_optionalChain([data, 'optionalAccess', _10 => _10.count]), () => ( results.length))),
+        results
+      };
+    } catch (e10) {
+      return empty;
+    }
   }
 }, _class);
 
@@ -582,5 +669,6 @@ var RmasinServer = (_class = class {
 
 
 
-exports.DATABASE_SCHEMAS = _chunkZFOIKRT4cjs.DATABASE_SCHEMAS; exports.DEFAULT_API_URL = DEFAULT_API_URL; exports.DEFAULT_PORTAL_URL = DEFAULT_PORTAL_URL; exports.INTEGRATION_GUIDE = _chunkZFOIKRT4cjs.INTEGRATION_GUIDE; exports.RmasinServer = RmasinServer; exports.SDK_VERSION = SDK_VERSION; exports.SOVEREIGN_GATEWAYS = _chunkZFOIKRT4cjs.SOVEREIGN_GATEWAYS; exports.detectAppIdBrand = _chunkZFOIKRT4cjs.detectAppIdBrand; exports.detectAppIdBrandOrNull = _chunkZFOIKRT4cjs.detectAppIdBrandOrNull; exports.detectKeyBrand = _chunkZFOIKRT4cjs.detectKeyBrand; exports.detectKeyBrandOrNull = _chunkZFOIKRT4cjs.detectKeyBrandOrNull; exports.normalizeEpochMs = _chunkZFOIKRT4cjs.normalizeEpochMs; exports.prepareForAppDatabase = _chunkZFOIKRT4cjs.prepareForAppDatabase; exports.resolveSessionExpiresAtMs = _chunkZFOIKRT4cjs.resolveSessionExpiresAtMs; exports.validateApiKeyFormat = _chunkZFOIKRT4cjs.validateApiKeyFormat; exports.validateRsidFormat = _chunkZFOIKRT4cjs.validateRsidFormat;
+
+exports.DATABASE_SCHEMAS = _chunkUCALJZEKcjs.DATABASE_SCHEMAS; exports.DEFAULT_API_URL = DEFAULT_API_URL; exports.DEFAULT_PORTAL_URL = DEFAULT_PORTAL_URL; exports.INTEGRATION_GUIDE = _chunkUCALJZEKcjs.INTEGRATION_GUIDE; exports.RmasinServer = RmasinServer; exports.SDK_VERSION = SDK_VERSION; exports.SOVEREIGN_CONSENT_SCOPES = _chunkUCALJZEKcjs.SOVEREIGN_CONSENT_SCOPES; exports.SOVEREIGN_GATEWAYS = _chunkUCALJZEKcjs.SOVEREIGN_GATEWAYS; exports.detectAppIdBrand = _chunkUCALJZEKcjs.detectAppIdBrand; exports.detectAppIdBrandOrNull = _chunkUCALJZEKcjs.detectAppIdBrandOrNull; exports.detectKeyBrand = _chunkUCALJZEKcjs.detectKeyBrand; exports.detectKeyBrandOrNull = _chunkUCALJZEKcjs.detectKeyBrandOrNull; exports.normalizeEpochMs = _chunkUCALJZEKcjs.normalizeEpochMs; exports.prepareForAppDatabase = _chunkUCALJZEKcjs.prepareForAppDatabase; exports.resolveSessionExpiresAtMs = _chunkUCALJZEKcjs.resolveSessionExpiresAtMs; exports.validateApiKeyFormat = _chunkUCALJZEKcjs.validateApiKeyFormat; exports.validateRsidFormat = _chunkUCALJZEKcjs.validateRsidFormat;
 //# sourceMappingURL=node.cjs.map

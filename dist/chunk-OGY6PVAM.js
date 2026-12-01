@@ -1,6 +1,6 @@
-"use strict";Object.defineProperty(exports, "__esModule", {value: true}); function _nullishCoalesce(lhs, rhsFn) { if (lhs != null) { return lhs; } else { return rhsFn(); } } function _optionalChain(ops) { let lastAccessLHS = undefined; let value = ops[0]; let i = 1; while (i < ops.length) { const op = ops[i]; const fn = ops[i + 1]; i += 2; if ((op === 'optionalAccess' || op === 'optionalCall') && value == null) { return undefined; } if (op === 'access' || op === 'optionalAccess') { lastAccessLHS = value; value = fn(value); } else if (op === 'call' || op === 'optionalCall') { value = fn((...args) => value.call(lastAccessLHS, ...args)); lastAccessLHS = undefined; } } return value; }// src/index.ts
-var SDK_VERSION = "5.0.1";
-var PROTOCOL_VERSION = "5.0.1";
+// src/index.ts
+var SDK_VERSION = "5.1.0";
+var PROTOCOL_VERSION = "5.1.0";
 var OFFICIAL_PORTAL_URL = "https://rmiasin.raltecalv.com";
 var SESSION_CHANGED_EVENT = "rmiasin:session-changed";
 var UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -56,7 +56,7 @@ function detectKeyBrandOrNull(apiKey) {
   return null;
 }
 function detectKeyBrand(apiKey) {
-  return _nullishCoalesce(detectKeyBrandOrNull(apiKey), () => ( "RALTECALV"));
+  return detectKeyBrandOrNull(apiKey) ?? "RALTECALV";
 }
 function detectAppIdBrandOrNull(appId) {
   if (!appId || typeof appId !== "string") return null;
@@ -73,7 +73,7 @@ function detectAppIdBrandOrNull(appId) {
   return null;
 }
 function detectAppIdBrand(appId) {
-  return _nullishCoalesce(detectAppIdBrandOrNull(appId), () => ( "RALTECALV"));
+  return detectAppIdBrandOrNull(appId) ?? "RALTECALV";
 }
 function validateApiKeyFormat(apiKey, expectedBrand) {
   if (!apiKey || typeof apiKey !== "string") {
@@ -142,6 +142,28 @@ function validateApiKeyFormat(apiKey, expectedBrand) {
   }
   return { valid: true, brand, keyType, prefix };
 }
+var SOVEREIGN_CONSENT_SCOPES = [
+  { code: "identity.rsid_only", description: "Read public sovereign RSID only", category: "core" },
+  { code: "identity.class_only", description: "Read entity identity class designation", category: "core" },
+  { code: "trust_tier.read", description: "Read cryptographic verification trust tier", category: "core" },
+  { code: "entity.status", description: "Read active lifecycle status and entity classification", category: "core" },
+  { code: "lifecycle.status_read", description: "Read current lifecycle status", category: "core" },
+  { code: "biometric.status_read", description: "Read biometric verification status", category: "core" },
+  { code: "profile.identity.read", description: "Read authenticated identity profile information", category: "profile" },
+  { code: "contact.email_only", description: "Read sovereign email routing endpoint", category: "core" },
+  { code: "geography.country_only", description: "Read sovereign jurisdiction of operation", category: "core" },
+  { code: "profile.origin.read", description: "Read origin entity metadata and genesis timestamp", category: "profile" },
+  { code: "profile.preferences.read", description: "Read preferences and regional locale settings", category: "profile" },
+  { code: "profile.contacts.read", description: "Read verified communication channels", category: "profile" },
+  { code: "profile.affiliations.read", description: "Read verified institutional memberships", category: "profile" },
+  { code: "profile.pearlmind.read", description: "Read PearlMind handle, created characters, and multiverse dossier", category: "auxiliary" },
+  { code: "profile.security.read", description: "Read cryptographic public key fingerprint and security posture", category: "auxiliary" },
+  { code: "citizen_profile.read", description: "Read Citizen Profile public and consented attributes", category: "auxiliary" },
+  { code: "rchain.address.derive", description: "Derive deterministic RChain wallet address bindings", category: "auxiliary" },
+  { code: "telemetry.events.write", description: "Write signed verification telemetry events", category: "auxiliary" },
+  { code: "enclave.proof.verify", description: "Verify zero-knowledge enclave and PKCE proofs", category: "auxiliary" },
+  { code: "interop.federation_session", description: "Access cross-system federation interoperability claims", category: "auxiliary" }
+];
 var DEFAULT_PORTAL_URL = "https://rmiasin.raltecalv.com";
 var DEFAULT_API_URL = "https://axabpwxfvqsjpyvevaeg.supabase.co/functions/v1/extension-api";
 var DEFAULT_FETCH_TIMEOUT_MS = 1e4;
@@ -348,20 +370,20 @@ function normalizeEpochMs(raw) {
 }
 function resolveSessionExpiresAtMs(session) {
   if (!session || typeof session !== "object") return null;
-  const directExpires = normalizeEpochMs(_optionalChain([session, 'access', _ => _.identity, 'optionalAccess', _2 => _2.expires_at]));
+  const directExpires = normalizeEpochMs(session.identity?.expires_at);
   if (directExpires !== null) {
     return directExpires;
   }
   if (typeof session.expires_in === "number" && Number.isFinite(session.expires_in)) {
-    const issuedAt = _nullishCoalesce(normalizeEpochMs(_optionalChain([session, 'access', _3 => _3.identity, 'optionalAccess', _4 => _4.issued_at])), () => ( Date.now()));
+    const issuedAt = normalizeEpochMs(session.identity?.issued_at) ?? Date.now();
     return issuedAt + session.expires_in * 1e3;
   }
   return null;
 }
 function prepareForAppDatabase(auth) {
-  const issuedMs = _nullishCoalesce(normalizeEpochMs(_optionalChain([auth, 'access', _5 => _5.identity, 'optionalAccess', _6 => _6.issued_at])), () => ( Date.now()));
+  const issuedMs = normalizeEpochMs(auth.identity?.issued_at) ?? Date.now();
   const fallbackExpiresIn = typeof auth.expires_in === "number" && Number.isFinite(auth.expires_in) ? auth.expires_in : 2592e3;
-  const expiresMs = _nullishCoalesce(resolveSessionExpiresAtMs(auth), () => ( issuedMs + fallbackExpiresIn * 1e3));
+  const expiresMs = resolveSessionExpiresAtMs(auth) ?? issuedMs + fallbackExpiresIn * 1e3;
   const primaryTokenId = auth.consent_token_id || auth.token;
   return {
     rmiasin_identity_id: auth.identity.identity_id,
@@ -369,13 +391,23 @@ function prepareForAppDatabase(auth) {
     rsid_canonical: auth.identity.rsid_canonical,
     trust_tier: auth.identity.trust_tier,
     identity_class: auth.identity.identity_class,
+    identity_subclass: auth.identity.identity_subclass,
+    lifecycle_status: auth.identity.lifecycle_status,
     session_token: auth.token || primaryTokenId,
     consent_token_id: primaryTokenId,
     brand: auth.brand || auth.identity.brand || "RALTECALV",
     app_id: auth.app_id || auth.identity.app_id,
     granted_scopes: auth.scopes,
-    contact_email: _nullishCoalesce(auth.identity.contact_email, () => ( null)),
+    contact_email: auth.identity.contact_email ?? null,
     nation_of_operation: auth.identity.nation_of_operation,
+    username: auth.identity.username ?? auth.identity.reserved_handle ?? null,
+    nickname: auth.identity.nickname ?? auth.identity.display_name ?? null,
+    display_name: auth.identity.display_name ?? null,
+    bio: auth.identity.bio ?? null,
+    description: auth.identity.description ?? null,
+    public_profile: auth.identity.public_profile,
+    citizen_profile: auth.identity.citizen_profile,
+    entity_profile: auth.identity.entity_profile,
     authenticated_at: new Date(issuedMs).toISOString(),
     expires_at: new Date(expiresMs).toISOString()
   };
@@ -387,9 +419,9 @@ function safeLocalGet(key) {
     if (typeof localStorage !== "undefined") {
       return localStorage.getItem(key);
     }
-  } catch (e2) {
+  } catch {
   }
-  return _nullishCoalesce(memoryLocalStorage.get(key), () => ( null));
+  return memoryLocalStorage.get(key) ?? null;
 }
 function safeLocalSet(key, value) {
   memoryLocalStorage.set(key, value);
@@ -397,7 +429,7 @@ function safeLocalSet(key, value) {
     if (typeof localStorage !== "undefined") {
       localStorage.setItem(key, value);
     }
-  } catch (e3) {
+  } catch {
   }
 }
 function safeLocalRemove(key) {
@@ -406,7 +438,7 @@ function safeLocalRemove(key) {
     if (typeof localStorage !== "undefined") {
       localStorage.removeItem(key);
     }
-  } catch (e4) {
+  } catch {
   }
 }
 function safeSessionGet(key) {
@@ -415,9 +447,9 @@ function safeSessionGet(key) {
       const val = sessionStorage.getItem(key);
       if (val !== null) return val;
     }
-  } catch (e5) {
+  } catch {
   }
-  return _nullishCoalesce(memorySessionStorage.get(key), () => ( null));
+  return memorySessionStorage.get(key) ?? null;
 }
 function safeSessionSet(key, value) {
   memorySessionStorage.set(key, value);
@@ -425,7 +457,7 @@ function safeSessionSet(key, value) {
     if (typeof sessionStorage !== "undefined") {
       sessionStorage.setItem(key, value);
     }
-  } catch (e6) {
+  } catch {
   }
 }
 function safeSessionRemove(key) {
@@ -434,7 +466,7 @@ function safeSessionRemove(key) {
     if (typeof sessionStorage !== "undefined") {
       sessionStorage.removeItem(key);
     }
-  } catch (e7) {
+  } catch {
   }
 }
 var redirectCallbackCache = /* @__PURE__ */ new Map();
@@ -447,7 +479,7 @@ function clearRedirectCallbackCacheForPrefix(storagePrefix) {
   }
 }
 var RmasinClient = class {
-  
+  config;
   constructor(config) {
     if (!config.appId) {
       throw new Error("[RMASIN SDK] appId is required. Obtain one at the RMIASIN Extension Portal.");
@@ -508,10 +540,10 @@ var RmasinClient = class {
    */
   getAuthUrl(options) {
     const { verifier, challenge } = this.generatePkcePair();
-    const state = _optionalChain([options, 'optionalAccess', _7 => _7.state]) || this.generateState();
-    const scopes = (_optionalChain([options, 'optionalAccess', _8 => _8.scopes]) || this.config.scopes).join(" ");
-    const redirectUri = _optionalChain([options, 'optionalAccess', _9 => _9.redirectUri]) || this.config.redirectUri;
-    const brand = _optionalChain([options, 'optionalAccess', _10 => _10.brand]) || this.config.brand;
+    const state = options?.state || this.generateState();
+    const scopes = (options?.scopes || this.config.scopes).join(" ");
+    const redirectUri = options?.redirectUri || this.config.redirectUri;
+    const brand = options?.brand || this.config.brand;
     const params = new URLSearchParams({
       client_id: this.config.appId,
       app_id: this.config.appId,
@@ -525,7 +557,7 @@ var RmasinClient = class {
       source: "rmiasin_sdk",
       sdk_version: SDK_VERSION
     });
-    if (_optionalChain([options, 'optionalAccess', _11 => _11.prompt])) {
+    if (options?.prompt) {
       params.set("prompt", options.prompt);
     }
     const url = `${this.config.portalUrl}/consent?${params.toString()}`;
@@ -536,10 +568,10 @@ var RmasinClient = class {
    */
   async getAuthUrlAsync(options) {
     const { verifier, challenge } = await this.generatePkcePairAsync();
-    const state = _optionalChain([options, 'optionalAccess', _12 => _12.state]) || this.generateState();
-    const scopes = (_optionalChain([options, 'optionalAccess', _13 => _13.scopes]) || this.config.scopes).join(" ");
-    const redirectUri = _optionalChain([options, 'optionalAccess', _14 => _14.redirectUri]) || this.config.redirectUri;
-    const brand = _optionalChain([options, 'optionalAccess', _15 => _15.brand]) || this.config.brand;
+    const state = options?.state || this.generateState();
+    const scopes = (options?.scopes || this.config.scopes).join(" ");
+    const redirectUri = options?.redirectUri || this.config.redirectUri;
+    const brand = options?.brand || this.config.brand;
     const params = new URLSearchParams({
       client_id: this.config.appId,
       app_id: this.config.appId,
@@ -553,7 +585,7 @@ var RmasinClient = class {
       source: "rmiasin_sdk",
       sdk_version: SDK_VERSION
     });
-    if (_optionalChain([options, 'optionalAccess', _16 => _16.prompt])) {
+    if (options?.prompt) {
       params.set("prompt", options.prompt);
     }
     const url = `${this.config.portalUrl}/consent?${params.toString()}`;
@@ -569,9 +601,7 @@ var RmasinClient = class {
         method: "POST",
         keepalive: true,
         headers: {
-          "Content-Type": "application/json",
-          "x-rmiasin-app-id": this.config.appId,
-          "x-rmiasin-sdk-version": SDK_VERSION
+          "Content-Type": "application/json"
         },
         body: JSON.stringify({
           action: "register_pkce",
@@ -583,7 +613,7 @@ var RmasinClient = class {
         })
       });
       return response.ok;
-    } catch (e8) {
+    } catch {
       return false;
     }
   }
@@ -599,11 +629,11 @@ var RmasinClient = class {
     const startTime = Date.now();
     const { url, state } = this.getAuthUrl({ ...options, popup: true });
     const expectedPortalOrigin = new URL(this.config.portalUrl).origin;
-    const width = _optionalChain([options, 'optionalAccess', _17 => _17.popupWidth]) || 540;
-    const height = _optionalChain([options, 'optionalAccess', _18 => _18.popupHeight]) || 680;
+    const width = options?.popupWidth || 540;
+    const height = options?.popupHeight || 680;
     const left = window.screenX + (window.outerWidth - width) / 2;
     const top = window.screenY + (window.outerHeight - height) / 2;
-    const timeoutMs = typeof _optionalChain([options, 'optionalAccess', _19 => _19.timeoutMs]) === "number" && options.timeoutMs > 0 ? options.timeoutMs : 3e5;
+    const timeoutMs = typeof options?.timeoutMs === "number" && options.timeoutMs > 0 ? options.timeoutMs : 3e5;
     const popupWindow = window.open(
       url,
       "rmiasin_login_window",
@@ -622,7 +652,7 @@ var RmasinClient = class {
       const closePopupSafely = () => {
         try {
           if (!popupWindow.closed) popupWindow.close();
-        } catch (e9) {
+        } catch {
         }
       };
       const handleMessage = async (event) => {
@@ -653,7 +683,7 @@ var RmasinClient = class {
           await this.recordEvent({
             event: "CONSENT_GRANTED",
             status: "SUCCESS",
-            rsid: _optionalChain([normalized, 'access', _20 => _20.identity, 'optionalAccess', _21 => _21.rsid_display]),
+            rsid: normalized.identity?.rsid_display,
             latency_ms: latency,
             metadata: {
               brand: this.config.brand,
@@ -707,7 +737,7 @@ var RmasinClient = class {
     if (typeof window === "undefined") return;
     clearRedirectCallbackCacheForPrefix(this.config.storagePrefix);
     const { url, state, verifier, challenge } = this.getAuthUrl(options);
-    const redirectUri = _optionalChain([options, 'optionalAccess', _22 => _22.redirectUri]) || this.config.redirectUri;
+    const redirectUri = options?.redirectUri || this.config.redirectUri;
     safeSessionSet(`${this.config.storagePrefix}_state`, state);
     safeSessionSet(`${this.config.storagePrefix}_verifier`, verifier);
     safeSessionSet(`${this.config.storagePrefix}_redirect_uri`, redirectUri);
@@ -757,9 +787,7 @@ var RmasinClient = class {
     const response = await fetchWithTimeout(this.config.apiUrl, {
       method: "POST",
       headers: {
-        "Content-Type": "application/json",
-        "x-rmiasin-app-id": this.config.appId,
-        "x-rmiasin-sdk-version": SDK_VERSION
+        "Content-Type": "application/json"
       },
       body: JSON.stringify({
         action: "exchange_code",
@@ -777,7 +805,7 @@ var RmasinClient = class {
     let parsed = {};
     try {
       parsed = JSON.parse(text);
-    } catch (e10) {
+    } catch {
       throw new Error(`[RMASIN SDK] Invalid JSON response from authorization code exchange (${response.status}).`);
     }
     if (!response.ok || parsed.valid === false || typeof parsed.error === "string") {
@@ -825,19 +853,19 @@ var RmasinClient = class {
         return null;
       }
       const startTime = Date.now();
-      const authResponse = await this.exchangeCodeForSession(codeOrToken, _nullishCoalesce(savedVerifier, () => ( void 0)), parsed.state);
+      const authResponse = await this.exchangeCodeForSession(codeOrToken, savedVerifier ?? void 0, parsed.state);
       try {
         const cleanUrl = new URL(window.location.href);
         for (const param of ["code", "token", "consent_token_id", "state", "rsid", "scopes", "scope", "app_id", "brand", "status"]) {
           cleanUrl.searchParams.delete(param);
         }
         window.history.replaceState(window.history.state, "", `${cleanUrl.pathname}${cleanUrl.search}${cleanUrl.hash}`);
-      } catch (e11) {
+      } catch {
       }
       await this.recordEvent({
         event: "CONSENT_GRANTED",
         status: "SUCCESS",
-        rsid: _optionalChain([authResponse, 'access', _23 => _23.identity, 'optionalAccess', _24 => _24.rsid_display]),
+        rsid: authResponse.identity?.rsid_display,
         latency_ms: Date.now() - startTime,
         metadata: {
           brand: this.config.brand,
@@ -877,8 +905,7 @@ var RmasinClient = class {
       const response = await fetchWithTimeout(this.config.apiUrl, {
         method: "POST",
         headers: {
-          "Content-Type": "application/json",
-          "x-rmiasin-sdk-version": SDK_VERSION
+          "Content-Type": "application/json"
         },
         body: JSON.stringify({
           action: "record_event",
@@ -897,7 +924,7 @@ var RmasinClient = class {
         })
       });
       return response.ok;
-    } catch (e12) {
+    } catch {
       return false;
     }
   }
@@ -912,8 +939,7 @@ var RmasinClient = class {
       const response = await fetchWithTimeout(this.config.apiUrl, {
         method: "POST",
         headers: {
-          "Content-Type": "application/json",
-          "x-rmiasin-sdk-version": SDK_VERSION
+          "Content-Type": "application/json"
         },
         body: JSON.stringify({ action: "verify", rsid, sdk_version: SDK_VERSION })
       });
@@ -921,7 +947,7 @@ var RmasinClient = class {
       let data;
       try {
         data = JSON.parse(body);
-      } catch (e13) {
+      } catch {
         return {
           validFormat: false,
           found: false,
@@ -956,8 +982,7 @@ var RmasinClient = class {
       const response = await fetchWithTimeout(this.config.apiUrl, {
         method: "POST",
         headers: {
-          "Content-Type": "application/json",
-          "x-rmiasin-sdk-version": SDK_VERSION
+          "Content-Type": "application/json"
         },
         body: JSON.stringify({
           action: "get_metrics",
@@ -970,23 +995,23 @@ var RmasinClient = class {
         try {
           const parsed = JSON.parse(text);
           if (parsed && typeof parsed === "object" && !("error" in parsed)) {
-            const totalAuths = Number(_nullishCoalesce(_nullishCoalesce(parsed.total_authentications, () => ( parsed.total_logins)), () => ( 0)));
-            const failedCount = Number(_nullishCoalesce(parsed.failed_validations, () => ( 0)));
+            const totalAuths = Number(parsed.total_authentications ?? parsed.total_logins ?? 0);
+            const failedCount = Number(parsed.failed_validations ?? 0);
             return {
               app_id: String(parsed.app_id || this.config.appId),
               brand: typeof parsed.brand === "string" ? parsed.brand : this.config.brand,
               total_authentications: totalAuths,
-              active_grants: Number(_nullishCoalesce(parsed.active_grants, () => ( 0))),
-              avg_response_time_ms: Number(_nullishCoalesce(parsed.avg_response_time_ms, () => ( 0))),
+              active_grants: Number(parsed.active_grants ?? 0),
+              avg_response_time_ms: Number(parsed.avg_response_time_ms ?? 0),
               failed_validations: failedCount,
               verified_integrity_rate: Number(
-                _nullishCoalesce(parsed.verified_integrity_rate, () => ( Math.round(Math.max(totalAuths - failedCount, 0) * 100 / Math.max(totalAuths, 1) * 10) / 10))
+                parsed.verified_integrity_rate ?? Math.round(Math.max(totalAuths - failedCount, 0) * 100 / Math.max(totalAuths, 1) * 10) / 10
               ),
               recent_events: Array.isArray(parsed.recent_events) ? parsed.recent_events : Array.isArray(parsed.events) ? parsed.events : void 0,
               events: Array.isArray(parsed.events) ? parsed.events : void 0
             };
           }
-        } catch (e14) {
+        } catch {
         }
       }
       const restFilter = buildRegisteredAppsPublicRestFilter(this.config.appId);
@@ -1000,21 +1025,21 @@ var RmasinClient = class {
         const rows = await dbRes.json();
         if (Array.isArray(rows) && rows.length > 0) {
           const app = rows[0];
-          const totalAuths = Number(_nullishCoalesce(app.total_authentications, () => ( 0)));
-          const failedCount = Number(_nullishCoalesce(app.failed_validations, () => ( 0)));
+          const totalAuths = Number(app.total_authentications ?? 0);
+          const failedCount = Number(app.failed_validations ?? 0);
           return {
             app_id: String(app.app_id || this.config.appId),
             brand: typeof app.brand === "string" ? app.brand : this.config.brand,
             total_authentications: totalAuths,
-            active_grants: Number(_nullishCoalesce(app.active_grants, () => ( 0))),
-            avg_response_time_ms: Number(_nullishCoalesce(app.avg_response_time_ms, () => ( 0))),
+            active_grants: Number(app.active_grants ?? 0),
+            avg_response_time_ms: Number(app.avg_response_time_ms ?? 0),
             failed_validations: failedCount,
             verified_integrity_rate: Math.round(Math.max(totalAuths - failedCount, 0) * 100 / Math.max(totalAuths, 1) * 10) / 10
           };
         }
       }
       return null;
-    } catch (e15) {
+    } catch {
       return null;
     }
   }
@@ -1060,9 +1085,7 @@ var RmasinClient = class {
       const gwRes = await fetchWithTimeout(endpoint, {
         method: "POST",
         headers: {
-          "Content-Type": "application/json",
-          "x-rmiasin-app-id": this.config.appId,
-          "x-rmiasin-sdk-version": SDK_VERSION
+          "Content-Type": "application/json"
         },
         body: JSON.stringify({
           action: "verify_connection",
@@ -1084,7 +1107,7 @@ var RmasinClient = class {
             app_name: gwJson.app_name ? String(gwJson.app_name) : "Sovereign Application",
             connection_tier: gwJson.connection_tier ? String(gwJson.connection_tier) : "VERIFIED_PARTNER",
             review_status: gwJson.review_status ? String(gwJson.review_status) : "APPROVED",
-            database_connected: Boolean(_nullishCoalesce(gwJson.database_connected, () => ( true))),
+            database_connected: Boolean(gwJson.database_connected ?? true),
             key_valid: false,
             enclave_status: "ONLINE",
             requested_scopes: Array.isArray(gwJson.requested_scopes) ? gwJson.requested_scopes : void 0,
@@ -1119,31 +1142,122 @@ var RmasinClient = class {
       };
     }
   }
+  /**
+   * Builds a shareable public directory URL for an RSID or @username/@handle.
+   */
+  getShareableProfileUrl(identifier, baseUrl) {
+    const clean = String(identifier || "").trim().replace(/^@+/, "");
+    const origin = (baseUrl || this.config.portalUrl || OFFICIAL_PORTAL_URL).replace(/\/+$/, "");
+    if (!clean) return `${origin}/directory`;
+    return `${origin}/u/${encodeURIComponent(clean)}`;
+  }
+  /**
+   * Fetches strictly PUB-visible public dossier data for any Citizen, Institution,
+   * Asset, AI Agent, NPC, or System by RSID or @username / reserved handle.
+   * No API secret is required; PRV/ADM/CON-only fields are never returned.
+   */
+  async getPublicProfile(identifier) {
+    const clean = String(identifier || "").trim();
+    if (!clean) return null;
+    try {
+      const response = await fetchWithTimeout(this.config.apiUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          action: "public_profile",
+          identifier: clean,
+          app_id: this.config.appId,
+          sdk_version: SDK_VERSION
+        })
+      });
+      if (!response.ok) return null;
+      const data = await response.json();
+      if (!data || data.found !== true) return null;
+      return data;
+    } catch {
+      return null;
+    }
+  }
+  /**
+   * Searches the Sovereign Public Directory by RSID, @username, entity name,
+   * or bio keyword across all 6 entity classes. Returns only PUB-visible fields.
+   */
+  async searchPublicProfiles(query = "", options) {
+    const empty = {
+      query,
+      identity_class: options?.identityClass ?? null,
+      count: 0,
+      results: []
+    };
+    try {
+      const response = await fetchWithTimeout(this.config.apiUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          action: "public_search",
+          query,
+          identity_class: options?.identityClass ?? null,
+          limit: options?.limit ?? 24,
+          app_id: this.config.appId,
+          sdk_version: SDK_VERSION
+        })
+      });
+      if (!response.ok) return empty;
+      const data = await response.json();
+      const results = Array.isArray(data?.results) ? data.results : [];
+      return {
+        query: String(data?.query ?? query),
+        identity_class: typeof data?.identity_class === "string" ? data.identity_class : options?.identityClass ?? null,
+        count: Number(data?.count ?? results.length),
+        results
+      };
+    } catch {
+      return empty;
+    }
+  }
   normalizeAuthResponse(raw) {
-    const issuedMs = _nullishCoalesce(normalizeEpochMs(_optionalChain([raw, 'access', _25 => _25.identity, 'optionalAccess', _26 => _26.issued_at])), () => ( Date.now()));
+    const issuedMs = normalizeEpochMs(raw.identity?.issued_at) ?? Date.now();
     const resolvedExpiresMs = resolveSessionExpiresAtMs(raw);
     const expiresInSec = typeof raw.expires_in === "number" && Number.isFinite(raw.expires_in) ? raw.expires_in : resolvedExpiresMs !== null ? Math.max(0, Math.floor((resolvedExpiresMs - issuedMs) / 1e3)) : 2592e3;
-    const expiresMs = _nullishCoalesce(resolvedExpiresMs, () => ( issuedMs + expiresInSec * 1e3));
+    const expiresMs = resolvedExpiresMs ?? issuedMs + expiresInSec * 1e3;
     const primaryTokenId = String(raw.consent_token_id || raw.token || "");
     return {
       consent_token_id: primaryTokenId,
       token: String(raw.token || primaryTokenId),
-      brand: raw.brand || _optionalChain([raw, 'access', _27 => _27.identity, 'optionalAccess', _28 => _28.brand]) || this.config.brand,
-      app_id: raw.app_id || _optionalChain([raw, 'access', _29 => _29.identity, 'optionalAccess', _30 => _30.app_id]) || this.config.appId,
+      brand: raw.brand || raw.identity?.brand || this.config.brand,
+      app_id: raw.app_id || raw.identity?.app_id || this.config.appId,
       scopes: Array.isArray(raw.scopes) ? raw.scopes : [],
       expires_in: expiresInSec,
       identity: {
-        identity_id: String(_optionalChain([raw, 'access', _31 => _31.identity, 'optionalAccess', _32 => _32.identity_id]) || ""),
-        rsid_display: String(_optionalChain([raw, 'access', _33 => _33.identity, 'optionalAccess', _34 => _34.rsid_display]) || ""),
-        rsid_canonical: String(_optionalChain([raw, 'access', _35 => _35.identity, 'optionalAccess', _36 => _36.rsid_canonical]) || ""),
-        identity_class: String(_optionalChain([raw, 'access', _37 => _37.identity, 'optionalAccess', _38 => _38.identity_class]) || "CITIZEN"),
-        trust_tier: String(_optionalChain([raw, 'access', _39 => _39.identity, 'optionalAccess', _40 => _40.trust_tier]) || "TIER_1"),
-        brand: _optionalChain([raw, 'access', _41 => _41.identity, 'optionalAccess', _42 => _42.brand]) || raw.brand || this.config.brand,
-        app_id: _optionalChain([raw, 'access', _43 => _43.identity, 'optionalAccess', _44 => _44.app_id]) || raw.app_id || this.config.appId,
-        nation_of_operation: _optionalChain([raw, 'access', _45 => _45.identity, 'optionalAccess', _46 => _46.nation_of_operation]),
-        contact_email: _nullishCoalesce(_optionalChain([raw, 'access', _47 => _47.identity, 'optionalAccess', _48 => _48.contact_email]), () => ( null)),
-        citizen_profile: _optionalChain([raw, 'access', _49 => _49.identity, 'optionalAccess', _50 => _50.citizen_profile]),
-        checksum_verified: Boolean(_nullishCoalesce(_optionalChain([raw, 'access', _51 => _51.identity, 'optionalAccess', _52 => _52.checksum_verified]), () => ( true))),
+        identity_id: String(raw.identity?.identity_id || ""),
+        rsid_display: String(raw.identity?.rsid_display || ""),
+        rsid_canonical: String(raw.identity?.rsid_canonical || ""),
+        identity_class: String(raw.identity?.identity_class || "CITIZEN"),
+        identity_subclass: raw.identity?.identity_subclass,
+        lifecycle_status: raw.identity?.lifecycle_status,
+        biometric_status: raw.identity?.biometric_status,
+        trust_tier: String(raw.identity?.trust_tier || "TIER_1"),
+        brand: raw.identity?.brand || raw.brand || this.config.brand,
+        app_id: raw.identity?.app_id || raw.app_id || this.config.appId,
+        nation_of_operation: raw.identity?.nation_of_operation,
+        registration_jurisdiction: raw.identity?.registration_jurisdiction,
+        contact_email: raw.identity?.contact_email ?? null,
+        reserved_handle: raw.identity?.reserved_handle ?? null,
+        username: raw.identity?.username ?? raw.identity?.reserved_handle ?? null,
+        nickname: raw.identity?.nickname ?? raw.identity?.display_name ?? null,
+        display_name: raw.identity?.display_name ?? null,
+        bio: raw.identity?.bio ?? null,
+        description: raw.identity?.description ?? null,
+        origin: raw.identity?.origin,
+        created_at: raw.identity?.created_at,
+        public_profile: raw.identity?.public_profile,
+        citizen_profile: raw.identity?.citizen_profile,
+        entity_profile: raw.identity?.entity_profile,
+        checksum_verified: Boolean(raw.identity?.checksum_verified ?? true),
         issued_at: issuedMs,
         expires_at: expiresMs
       }
@@ -1157,7 +1271,7 @@ var RmasinClient = class {
           detail: { storagePrefix: this.config.storagePrefix, session }
         })
       );
-    } catch (e16) {
+    } catch {
     }
   }
   /**
@@ -1186,7 +1300,7 @@ var RmasinClient = class {
         return null;
       }
       return data;
-    } catch (e17) {
+    } catch {
       this.logout();
       return null;
     }
@@ -1219,15 +1333,19 @@ var RmasinClient = class {
     this.emitSessionChanged(null);
   }
 };
-var KNOWN_RSID_PREFIXES = ["RAI0", "RAC1", "RAL", "RMI", "CEL"];
+var DYNAMIC_RSID_PREFIX_RE = /^RA[CNIASG][0-9]/;
+var LEGACY_RSID_PREFIXES = ["RAL", "RMI", "CEL"];
 var CROCKFORD_BODY_RE = /^[0123456789ABCDEFGHJKMNPQRSTVWXYZ]+$/;
 function validateRsidFormat(rsid) {
   if (!rsid || typeof rsid !== "string") return false;
   const clean = rsid.trim().toUpperCase().replace(/[\s-]+/g, "");
   if (clean.length !== 16 || !/^[0-9A-Z]{16}$/.test(clean)) return false;
-  const matchedPrefix = KNOWN_RSID_PREFIXES.find((p) => clean.startsWith(p));
-  if (matchedPrefix) {
-    return CROCKFORD_BODY_RE.test(clean.slice(matchedPrefix.length));
+  if (DYNAMIC_RSID_PREFIX_RE.test(clean)) {
+    return CROCKFORD_BODY_RE.test(clean.slice(4));
+  }
+  const matchedLegacyPrefix = LEGACY_RSID_PREFIXES.find((p) => clean.startsWith(p));
+  if (matchedLegacyPrefix) {
+    return CROCKFORD_BODY_RE.test(clean.slice(matchedLegacyPrefix.length));
   }
   return CROCKFORD_BODY_RE.test(clean);
 }
@@ -1238,7 +1356,9 @@ var DATABASE_SCHEMAS = {
   rsid_display VARCHAR(32) NOT NULL,
   rsid_canonical VARCHAR(32) NOT NULL,
   trust_tier VARCHAR(16) NOT NULL DEFAULT 'TIER_1',
-  identity_class VARCHAR(32) NOT NULL DEFAULT 'INDIVIDUAL',
+  identity_class VARCHAR(32) NOT NULL DEFAULT 'CITIZEN',
+  identity_subclass VARCHAR(64),
+  lifecycle_status VARCHAR(64),
   brand VARCHAR(32) NOT NULL DEFAULT 'RALTECALV',
   app_id VARCHAR(64) NOT NULL,
   session_token TEXT,
@@ -1246,6 +1366,12 @@ var DATABASE_SCHEMAS = {
   granted_scopes JSONB DEFAULT '[]'::jsonb,
   contact_email VARCHAR(255),
   nation_of_operation VARCHAR(64),
+  username VARCHAR(64),
+  nickname VARCHAR(128),
+  display_name VARCHAR(128),
+  bio TEXT,
+  description TEXT,
+  profile_data JSONB DEFAULT '{}'::jsonb,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   last_login_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -1253,14 +1379,17 @@ var DATABASE_SCHEMAS = {
 -- Recommended indexes for high-throughput sovereign lookups
 CREATE INDEX IF NOT EXISTS idx_app_users_rmiasin_id ON app_users(rmiasin_identity_id);
 CREATE INDEX IF NOT EXISTS idx_app_users_rsid_canonical ON app_users(rsid_canonical);
-CREATE INDEX IF NOT EXISTS idx_app_users_app_id ON app_users(app_id);`,
+CREATE INDEX IF NOT EXISTS idx_app_users_app_id ON app_users(app_id);
+CREATE INDEX IF NOT EXISTS idx_app_users_username ON app_users(username);`,
   prisma: `model AppUser {
   id                 String    @id @default(uuid())
   rmiasinIdentityId  String    @unique @map("rmiasin_identity_id")
   rsidDisplay        String    @map("rsid_display")
   rsidCanonical      String    @map("rsid_canonical")
   trustTier          String    @default("TIER_1") @map("trust_tier")
-  identityClass      String    @default("INDIVIDUAL") @map("identity_class")
+  identityClass      String    @default("CITIZEN") @map("identity_class")
+  identitySubclass   String?   @map("identity_subclass")
+  lifecycleStatus    String?   @map("lifecycle_status")
   brand              String    @default("RALTECALV")
   appId              String    @map("app_id")
   sessionToken       String?   @map("session_token")
@@ -1268,6 +1397,12 @@ CREATE INDEX IF NOT EXISTS idx_app_users_app_id ON app_users(app_id);`,
   grantedScopes      Json      @default("[]") @map("granted_scopes")
   contactEmail       String?   @map("contact_email")
   nationOfOperation  String?   @map("nation_of_operation")
+  username           String?   @map("username")
+  nickname           String?   @map("nickname")
+  displayName        String?   @map("display_name")
+  bio                String?   @map("bio")
+  description        String?   @map("description")
+  profileData        Json      @default("{}") @map("profile_data")
   createdAt          DateTime  @default(now()) @map("created_at")
   lastLoginAt        DateTime  @default(now()) @map("last_login_at")
 
@@ -1281,7 +1416,9 @@ export const appUsers = pgTable('app_users', {
   rsidDisplay: varchar('rsid_display', { length: 32 }).notNull(),
   rsidCanonical: varchar('rsid_canonical', { length: 32 }).notNull(),
   trustTier: varchar('trust_tier', { length: 16 }).notNull().default('TIER_1'),
-  identityClass: varchar('identity_class', { length: 32 }).notNull().default('INDIVIDUAL'),
+  identityClass: varchar('identity_class', { length: 32 }).notNull().default('CITIZEN'),
+  identitySubclass: varchar('identity_subclass', { length: 64 }),
+  lifecycleStatus: varchar('lifecycle_status', { length: 64 }),
   brand: varchar('brand', { length: 32 }).notNull().default('RALTECALV'),
   appId: varchar('app_id', { length: 64 }).notNull(),
   sessionToken: text('session_token'),
@@ -1289,6 +1426,12 @@ export const appUsers = pgTable('app_users', {
   grantedScopes: jsonb('granted_scopes').default([]),
   contactEmail: varchar('contact_email', { length: 255 }),
   nationOfOperation: varchar('nation_of_operation', { length: 64 }),
+  username: varchar('username', { length: 64 }),
+  nickname: varchar('nickname', { length: 128 }),
+  displayName: varchar('display_name', { length: 128 }),
+  bio: text('bio'),
+  description: text('description'),
+  profileData: jsonb('profile_data').default({}),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
   lastLoginAt: timestamp('last_login_at', { withTimezone: true }).defaultNow(),
 });`,
@@ -1299,7 +1442,9 @@ const AppUserSchema = new Schema({
   rsid_display: { type: String, required: true },
   rsid_canonical: { type: String, required: true, index: true },
   trust_tier: { type: String, default: 'TIER_1' },
-  identity_class: { type: String, default: 'INDIVIDUAL' },
+  identity_class: { type: String, default: 'CITIZEN' },
+  identity_subclass: { type: String },
+  lifecycle_status: { type: String },
   brand: { type: String, default: 'RALTECALV' },
   app_id: { type: String, required: true, index: true },
   session_token: { type: String },
@@ -1307,6 +1452,12 @@ const AppUserSchema = new Schema({
   granted_scopes: [{ type: String }],
   contact_email: { type: String },
   nation_of_operation: { type: String },
+  username: { type: String, index: true },
+  nickname: { type: String },
+  display_name: { type: String },
+  bio: { type: String },
+  description: { type: String },
+  profile_data: { type: Schema.Types.Mixed, default: {} },
   authenticated_at: { type: Date, default: Date.now },
   last_login_at: { type: Date, default: Date.now },
 });
@@ -1315,7 +1466,7 @@ export const AppUser = mongoose.models.AppUser || mongoose.model('AppUser', AppU
 };
 var INTEGRATION_GUIDE = {
   title: "Log In with RMASIN Integration Guide",
-  version: "Schema 0300 \xB7 Protocol 5.0.1",
+  version: "Schema 0300 \xB7 Protocol 5.1.0",
   portal_url: "https://rmiasin.raltecalv.com",
   steps: [
     {
@@ -1356,32 +1507,33 @@ var INTEGRATION_GUIDE = {
   ]
 };
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-exports.SDK_VERSION = SDK_VERSION; exports.PROTOCOL_VERSION = PROTOCOL_VERSION; exports.OFFICIAL_PORTAL_URL = OFFICIAL_PORTAL_URL; exports.SESSION_CHANGED_EVENT = SESSION_CHANGED_EVENT; exports.UUID_REGEX = UUID_REGEX; exports.isUuidString = isUuidString; exports.buildRegisteredAppsPublicRestFilter = buildRegisteredAppsPublicRestFilter; exports.SOVEREIGN_GATEWAYS = SOVEREIGN_GATEWAYS; exports.detectKeyBrandOrNull = detectKeyBrandOrNull; exports.detectKeyBrand = detectKeyBrand; exports.detectAppIdBrandOrNull = detectAppIdBrandOrNull; exports.detectAppIdBrand = detectAppIdBrand; exports.validateApiKeyFormat = validateApiKeyFormat; exports.DEFAULT_PORTAL_URL = DEFAULT_PORTAL_URL; exports.DEFAULT_API_URL = DEFAULT_API_URL; exports.sha256BytesSync = sha256BytesSync; exports.sha256HexSync = sha256HexSync; exports.toBase64Url = toBase64Url; exports.fetchWithTimeout = fetchWithTimeout; exports.normalizeEpochMs = normalizeEpochMs; exports.resolveSessionExpiresAtMs = resolveSessionExpiresAtMs; exports.prepareForAppDatabase = prepareForAppDatabase; exports.RmasinClient = RmasinClient; exports.validateRsidFormat = validateRsidFormat; exports.DATABASE_SCHEMAS = DATABASE_SCHEMAS; exports.INTEGRATION_GUIDE = INTEGRATION_GUIDE;
-//# sourceMappingURL=chunk-ZFOIKRT4.cjs.map
+export {
+  SDK_VERSION,
+  PROTOCOL_VERSION,
+  OFFICIAL_PORTAL_URL,
+  SESSION_CHANGED_EVENT,
+  UUID_REGEX,
+  isUuidString,
+  buildRegisteredAppsPublicRestFilter,
+  SOVEREIGN_GATEWAYS,
+  detectKeyBrandOrNull,
+  detectKeyBrand,
+  detectAppIdBrandOrNull,
+  detectAppIdBrand,
+  validateApiKeyFormat,
+  SOVEREIGN_CONSENT_SCOPES,
+  DEFAULT_PORTAL_URL,
+  DEFAULT_API_URL,
+  sha256BytesSync,
+  sha256HexSync,
+  toBase64Url,
+  fetchWithTimeout,
+  normalizeEpochMs,
+  resolveSessionExpiresAtMs,
+  prepareForAppDatabase,
+  RmasinClient,
+  validateRsidFormat,
+  DATABASE_SCHEMAS,
+  INTEGRATION_GUIDE
+};
+//# sourceMappingURL=chunk-OGY6PVAM.js.map

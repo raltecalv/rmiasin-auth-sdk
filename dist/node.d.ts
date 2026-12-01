@@ -13,7 +13,7 @@
  * Upon verifying a token, your backend must store the returned credentials in YOUR own
  * database (PostgreSQL, Supabase, MySQL, MongoDB, SQLite).
  */
-import type { RmasinAuthResponse, ConsentScope, SovereignBrand, TelemetryEventPayload, AppTelemetryMetrics, ConnectionVerificationResult, BrandGatewayConfig } from './index';
+import type { RmasinAuthResponse, ConsentScope, PublicIdentityRecord, PublicSearchResponse, SovereignBrand, TelemetryEventPayload, AppTelemetryMetrics, ConnectionVerificationResult, BrandGatewayConfig } from './index';
 export interface RmasinServerConfig {
     /** Registered Application ID (UUID or branded ID e.g. RALTECALV_APP_IDEAROT_5E8D) */
     appId: string;
@@ -37,7 +37,9 @@ export interface VerifyTokenResult {
     brand?: SovereignBrand;
     scopes?: ConsentScope[];
     profile?: Record<string, unknown>;
+    public_profile?: Record<string, unknown>;
     citizen_profile?: Record<string, unknown>;
+    entity_profile?: Record<string, unknown>;
     issued_at?: number;
     expires_at?: number;
     expired?: boolean;
@@ -51,7 +53,9 @@ export interface RmasinMiddlewareUser {
     brand: SovereignBrand;
     scopes: ConsentScope[];
     profile?: Record<string, unknown>;
+    public_profile?: Record<string, unknown>;
     citizen_profile?: Record<string, unknown>;
+    entity_profile?: Record<string, unknown>;
     expires_at?: number;
     latency_ms?: number;
 }
@@ -60,7 +64,7 @@ export interface RmasinAuthenticatedRequest {
     rmasinUser?: RmasinMiddlewareUser;
     [key: string]: unknown;
 }
-export declare const SDK_VERSION = "5.0.1";
+export declare const SDK_VERSION = "5.1.0";
 export declare const DEFAULT_PORTAL_URL = "https://rmiasin.raltecalv.com";
 export declare const DEFAULT_API_URL = "https://axabpwxfvqsjpyvevaeg.supabase.co/functions/v1/extension-api";
 export declare class RmasinServer {
@@ -89,11 +93,18 @@ export declare class RmasinServer {
         rsid_canonical: string;
         trust_tier: string;
         identity_class: string;
+        identity_subclass?: string;
+        lifecycle_status?: string;
         brand: string;
         app_id: string;
         granted_scopes: string[];
         contact_email: string | null;
         nation_of_operation?: string;
+        username?: string | null;
+        nickname?: string | null;
+        display_name?: string | null;
+        bio?: string | null;
+        description?: string | null;
         profile_data: Record<string, unknown>;
         verified_at: string;
     } | null;
@@ -138,7 +149,19 @@ export declare class RmasinServer {
      * Express / Connect middleware for protecting backend endpoints
      */
     middleware(requiredScopes?: ConsentScope[]): (req: RmasinAuthenticatedRequest | any, res: any, next: any) => Promise<any>;
+    /**
+     * Resolves a strictly PUB-visible profile dossier across Citizens, Institutions,
+     * Assets, AI Agents, NPCs, and Systems by RSID or @username / handle.
+     */
+    getPublicProfile(identifier: string): Promise<PublicIdentityRecord | null>;
+    /**
+     * Searches the Sovereign Public Directory across all 6 entity classes.
+     */
+    searchPublicProfiles(query?: string, options?: {
+        identityClass?: string;
+        limit?: number;
+    }): Promise<PublicSearchResponse>;
 }
-export { DATABASE_SCHEMAS, INTEGRATION_GUIDE, prepareForAppDatabase, normalizeEpochMs, resolveSessionExpiresAtMs, SOVEREIGN_GATEWAYS, detectKeyBrand, detectKeyBrandOrNull, detectAppIdBrand, detectAppIdBrandOrNull, validateApiKeyFormat, validateRsidFormat, } from './index';
-export type { ConnectionVerificationResult, BrandGatewayConfig, SovereignApiKeyType, SovereignBrand, ConsentScope, StandardConsentScope, RmasinAuthResponse, RmasinIdentityClaims, TelemetryEventPayload, AppTelemetryMetrics, } from './index';
+export { DATABASE_SCHEMAS, INTEGRATION_GUIDE, prepareForAppDatabase, normalizeEpochMs, resolveSessionExpiresAtMs, SOVEREIGN_GATEWAYS, SOVEREIGN_CONSENT_SCOPES, detectKeyBrand, detectKeyBrandOrNull, detectAppIdBrand, detectAppIdBrandOrNull, validateApiKeyFormat, validateRsidFormat, } from './index';
+export type { ConnectionVerificationResult, BrandGatewayConfig, SovereignApiKeyType, SovereignBrand, ConsentScope, StandardConsentScope, SovereignConsentScopeMeta, PublicIdentityRecord, PublicSearchResponse, RmasinAuthResponse, RmasinIdentityClaims, TelemetryEventPayload, AppTelemetryMetrics, } from './index';
 //# sourceMappingURL=node.d.ts.map

@@ -14,6 +14,7 @@ import {
   resolveSessionExpiresAtMs,
   validateRsidFormat,
   SOVEREIGN_GATEWAYS,
+  SOVEREIGN_CONSENT_SCOPES,
   DATABASE_SCHEMAS,
   INTEGRATION_GUIDE,
   prepareForAppDatabase,
@@ -24,6 +25,9 @@ import {
   type LoginOptions,
   type ConsentScope,
   type StandardConsentScope,
+  type SovereignConsentScopeMeta,
+  type PublicIdentityRecord,
+  type PublicSearchResponse,
   type SovereignBrand,
   type SovereignApiKeyType,
   type BrandGatewayConfig,
@@ -49,6 +53,11 @@ export interface UseRmasinAuthReturn {
   logout: () => void;
   verifyConnection: () => Promise<ConnectionVerificationResult>;
   verifyRsid: (rsid: string) => Promise<{ validFormat: boolean; found: boolean; rsidDisplay?: string; error?: string }>;
+  getPublicProfile: (identifier: string) => Promise<PublicIdentityRecord | null>;
+  searchPublicProfiles: (
+    query?: string,
+    options?: { identityClass?: string; limit?: number }
+  ) => Promise<PublicSearchResponse>;
   recordTelemetryEvent: (payload: TelemetryEventPayload) => Promise<boolean>;
   getMetrics: () => Promise<AppTelemetryMetrics | null>;
 }
@@ -257,6 +266,20 @@ function useRmasinAuthController(config: UseRmasinAuthOptions): UseRmasinAuthRet
     [client]
   );
 
+  const getPublicProfile = useCallback(
+    (identifier: string) => {
+      return client.getPublicProfile(identifier);
+    },
+    [client]
+  );
+
+  const searchPublicProfiles = useCallback(
+    (query?: string, options?: { identityClass?: string; limit?: number }) => {
+      return client.searchPublicProfiles(query, options);
+    },
+    [client]
+  );
+
   return {
     client,
     session,
@@ -270,6 +293,8 @@ function useRmasinAuthController(config: UseRmasinAuthOptions): UseRmasinAuthRet
     logout,
     verifyConnection,
     verifyRsid,
+    getPublicProfile,
+    searchPublicProfiles,
     recordTelemetryEvent,
     getMetrics,
   };
@@ -463,6 +488,7 @@ export {
   RmasinClient,
   SDK_VERSION,
   SOVEREIGN_GATEWAYS,
+  SOVEREIGN_CONSENT_SCOPES,
   DATABASE_SCHEMAS,
   INTEGRATION_GUIDE,
   prepareForAppDatabase,
@@ -479,6 +505,9 @@ export type {
   LoginOptions,
   ConsentScope,
   StandardConsentScope,
+  SovereignConsentScopeMeta,
+  PublicIdentityRecord,
+  PublicSearchResponse,
   SovereignBrand,
   SovereignApiKeyType,
   BrandGatewayConfig,
